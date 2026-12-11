@@ -138,11 +138,13 @@ constructor(
             val hideVideos = context.dataStore.data
                 .map { (it[HideVideoSongsKey] ?: false) || (it[DataSaverEnabledKey] ?: false) }
                 .distinctUntilChanged()
-            combine(hideVideos, searchQuery) { hide, query -> hide to query }
-                .distinctUntilChanged()
+            combine(
+                hideVideos,
+                searchQuery.map { it.trim() }.distinctUntilChanged(),
+                historyDataSource.observeEventCount().distinctUntilChanged(),
+            ) { hide, query, _ -> hide to query }
                 .collect { (hide, query) -> resetLocalHistory(hide, query) }
         }
-        fetchRemoteHistory()
         // Auto-clear remote history when user logs out
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.data

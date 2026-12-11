@@ -1,32 +1,19 @@
 {
-  "description": "Lunera 1.8.3: startup and UI transition performance changes.",
+  "description": "Lunera 1.8.5: listening history and local search fixes.",
   "image": "",
   "changelog": [
     {
-      "title": "Startup and navigation",
+      "title": "Listening history",
       "items": [
-        "Startup intro follows elapsed display time without stretching missed frames",
-        "Inactive service creation waits until the intro finishes; active playback binds immediately",
-        "Short complete fades for tabs and settings pages",
-        "Glass capture reused during transition freezes while page content remains live"
+        "Restore access to listening history from the Songs tab",
+        "Refresh the history list when playback records change"
       ]
     },
     {
-      "title": "Player",
+      "title": "Local search",
       "items": [
-        "Compact solid five-action player menu",
-        "Duration timer with optional Finish the song after the timer",
-        "Standalone current-song-only mode removed",
-        "Close cancels delayed resume work and clears both playback decks"
-      ]
-    },
-    {
-      "title": "Performance",
-      "items": [
-        "Coalesced library and lyric rescans",
-        "Battery-aware six-hour background reconciliation",
-        "Transition polling sleeps while paused",
-        "Reuse unchanged queue metadata and reduce idle work"
+        "Match search words across song title, artist and album",
+        "Open the keyboard when entering search and dismiss it after submitting or playing a result"
       ]
     }
   ]

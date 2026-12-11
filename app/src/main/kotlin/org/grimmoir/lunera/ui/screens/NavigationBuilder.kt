@@ -63,7 +63,7 @@ fun NavGraphBuilder.navigationBuilder(
     sharedComposable(Screens.Songs.route) { LocalSongsScreen(navController) }
     sharedComposable(Screens.Playlists.route) { LocalPlaylistsScreen(navController) }
     sharedComposable(Screens.Library.route) { LocalFoldersScreen(navController) }
-    sharedComposable(Screens.Search.route) { org.grimmoir.lunera.ui.screens.search.SearchScreen(navController = navController, pureBlack = false, accountImageUrl = null, accountName = "", onAccountClick = { navController.navigate("settings") }) }
+    sharedComposable(Screens.Search.route) { org.grimmoir.lunera.ui.screens.search.SearchScreen(navController) }
     sharedComposable("local_collection/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
         LocalCollectionScreen(navController, it.arguments?.getString("id").orEmpty())
     }

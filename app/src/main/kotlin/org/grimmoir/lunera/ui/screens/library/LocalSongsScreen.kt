@@ -57,6 +57,7 @@ import org.grimmoir.lunera.LocalPlayerConnection
 import org.grimmoir.lunera.R
 import org.grimmoir.lunera.constants.LocalSongSortDescendingKey
 import org.grimmoir.lunera.constants.LocalSongSortTypeKey
+import org.grimmoir.lunera.constants.ShowHistoryButtonKey
 import org.grimmoir.lunera.constants.SongSortType
 import org.grimmoir.lunera.extensions.toMediaItem
 import org.grimmoir.lunera.playback.queues.ListQueue
@@ -107,6 +108,7 @@ fun LocalSongsScreen(
     val (sortType, onSortTypeChange) = rememberEnumPreference(LocalSongSortTypeKey, SongSortType.NAME)
     val (sortDescending, onSortDescendingChange) = rememberPreference(LocalSongSortDescendingKey, false)
 
+    val showHistoryButton by rememberPreference(ShowHistoryButtonKey, true)
     val sortedSongs by viewModel.sortedSongs.collectAsStateWithLifecycle()
     val lastPlayed by viewModel.lastPlayed.collectAsStateWithLifecycle()
     val audioPermission = org.grimmoir.lunera.ui.component.rememberLocalAudioPermission { LuneraLibraryMonitor.request() }
@@ -165,6 +167,12 @@ fun LocalSongsScreen(
                     )
 
                     Spacer(Modifier.weight(1f))
+                    if (showHistoryButton) {
+                        val historyLabel = stringResource(R.string.history)
+                        IconButton(onClick = { navController.navigate("history") { launchSingleTop = true } }) {
+                            SymbolIcon(symbol = sf("SFClock"), contentDescription = historyLabel)
+                        }
+                    }
                     Text("Sort by", style = AppTheme.typography.labelMedium)
                     SortPopupButton(
                         options = LocalSongSortOptions,
