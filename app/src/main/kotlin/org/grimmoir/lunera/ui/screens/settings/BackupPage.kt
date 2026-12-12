@@ -1,6 +1,9 @@
 package org.grimmoir.lunera.ui.screens.settings
 
 import android.content.Context
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.layout.*
@@ -372,7 +375,7 @@ internal fun BackupPage(nav: NavController) {
                 runCatching {
                     val bundle = capture(c, db, selected, q)
                     val bytes = bundle.data.toString().toByteArray().size + bundle.files.values.sumOf { it.length() }
-                    "Before compression · ${android.text.format.Formatter.formatShortFileSize(c, bytes)}"
+                    "Estimated size before compression · ${android.text.format.Formatter.formatShortFileSize(c, bytes)}"
                 }.getOrDefault("Size unavailable")
             }
         }
@@ -423,19 +426,31 @@ internal fun BackupPage(nav: NavController) {
             bundle.data.getJSONArray("songs").length() - resolve(bundle.data, db.localSongs(SongSortType.NAME, false).first(), mappings).size
         }
     }
-    SettingsPage(nav, "Backup & restore", horizontalPadding = 18.dp) {
-        Text("Music files stay on your device. Scan your folders before importing. Keep this unencrypted backup private.")
+    UtilityPage(nav, "Backup & restore") {
         if (bundle == null) {
-            groups.forEach { label ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(label in selected, { selected = if (it) selected + label else selected - label }, enabled = !busy)
-                    Text(label)
+            Panel("Create a backup") {
+                Note("Choose what to save. Music files stay on this device.")
+                groups.forEach { label ->
+                    val checked = label in selected
+                    val toggle: (Boolean) -> Unit = { selected = if (it) selected + label else selected - label }
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(checked, enabled = !busy, role = Role.Checkbox, onValueChange = toggle),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.weight(1f))
+                        Checkbox(checked, toggle, modifier = Modifier.clearAndSetSemantics {}, enabled = !busy)
+                    }
                 }
+                Note(if (selected.isEmpty()) "Choose at least one item." else estimate)
+                Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && selected.isNotEmpty(),
+                    onClick = { save.launch("Lunera-${java.time.LocalDate.now()}.lunera") }) { Text("Export data") }
+                Note("Keep this file private. Backups are unencrypted.")
             }
-            Text(estimate)
-            Button(enabled = !busy && selected.isNotEmpty(), onClick = { save.launch("Lunera-${java.time.LocalDate.now()}.lunera") }) { Text("Export data") }
-            OutlinedButton(enabled = !busy, onClick = { open.launch(arrayOf("*/*")) }) { Text("Import data") }
-            if (undo.exists()) TextButton(enabled = !busy, onClick = { load { undo.inputStream() } }) { Text("Open recovery backup") }
+            Panel("Restore from a file") {
+                Note("Scan your music folders first. You can review matches before making changes.")
+                OutlinedButton(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy,
+                    onClick = { open.launch(arrayOf("*/*")) }) { Text("Import data") }
+                if (undo.exists()) TextButton(enabled = !busy, onClick = { load { undo.inputStream() } }) { Text("Open recovery backup") }
+            }
         } else {
             val d = bundle.data
             Text(d.getJSONArray("parts").strings().joinToString(" · "), Modifier.padding(vertical = 12.dp))

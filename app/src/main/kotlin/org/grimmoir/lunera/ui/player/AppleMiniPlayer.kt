@@ -300,7 +300,7 @@ fun AppleMiniPlayer(
                             if (metadata.explicit) MIcon.Explicit()
                             if (metadata.artists.any { it.name.isNotBlank() }) {
                                 Text(
-                                    text = metadata.artists.joinToString { it.name },
+                                    text = metadata.artists.joinToString { it.name }.replace("<unknown>", "Unknown artist", ignoreCase = true),
                                     color = onSurfaceColor.copy(alpha = 0.7f),
                                     fontSize = 11.sp,
                                     lineHeight = 13.sp,

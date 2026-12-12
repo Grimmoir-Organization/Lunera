@@ -1,6 +1,11 @@
 package org.grimmoir.lunera.ui.screens.settings
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import org.grimmoir.lunera.ui.ios.foundation.IosTheme
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
@@ -42,7 +47,22 @@ internal object UsageClock {
     }
 }
 
-private fun duration(ms: Long) = "${ms / 3600000}h ${ms / 60000 % 60}m ${ms / 1000 % 60}s"
+private fun duration(ms: Long): String {
+    val seconds = ms / 1000
+    val minutes = seconds / 60
+    return when {
+        minutes >= 60 -> "${minutes / 60}h ${minutes % 60}m"
+        minutes > 0 -> "${minutes}m ${seconds % 60}s"
+        else -> "${seconds}s"
+    }
+}
+
+private fun counted(n: Int, unit: String) = "$n $unit" + if (n == 1) "" else "s"
+private data class UsageSummary(
+    val time: String, val plays: Int, val tracks: Int, val active: Int, val streak: Long,
+    val songs: List<Pair<String, Int>>, val artists: List<Pair<String, Int>>,
+    val folders: List<Pair<String, Int>>, val recent: List<Pair<String, Long>>,
+)
 
 @Composable
 internal fun UsagePage(nav: NavController) {
@@ -52,7 +72,7 @@ internal fun UsagePage(nav: NavController) {
     var range by remember { mutableIntStateOf(7) }
     var reset by remember { mutableStateOf(false) }
     var app by remember { mutableStateOf("") }
-    var summary by remember { mutableStateOf(emptyList<String>()) }
+    var summary by remember(range) { mutableStateOf<UsageSummary?>(null) }
     LaunchedEffect(range, reset) {
         while (isActive) {
             UsageClock.flush(c)
@@ -72,27 +92,67 @@ internal fun UsagePage(nav: NavController) {
             val byDay = rows.groupBy { it.event.timestamp.toLocalDate() }
             var streak = 0L
             while (today.minusDays(streak) in byDay) streak++
-            fun ranked(names: List<String>) = names.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
-                .take(5).joinToString("\n") { "${it.key}  ·  ${it.value}" }.ifEmpty { "No plays yet" }
-            listOf("Listening time   " + duration(rows.sumOf { it.event.playTime }),
-                "${rows.size} plays   ·   ${rows.distinctBy { it.event.songId }.size} tracks",
-                "${byDay.size} active days   ·   $streak consecutive days",
-                "Top songs\n" + ranked(rows.map { it.song.title }),
-                "Top artists\n" + ranked(rows.flatMap { r -> r.song.artists.map { it.name.replace("<unknown>", "Unknown artist") } }),
-                "Top folders\n" + ranked(rows.mapNotNull { folder[it.event.songId] }),
-                "Recent listening\n" + byDay.toSortedMap(reverseOrder()).entries.take(7).joinToString("\n") { (day, plays) -> "$day    " + duration(plays.sumOf { it.event.playTime }) })
+            fun ranked(names: List<String>) = names.groupingBy { it }.eachCount().entries
+                .sortedByDescending { it.value }.take(5).map { it.key to it.value }
+            UsageSummary(duration(rows.sumOf { it.event.playTime }), rows.size,
+                rows.distinctBy { it.event.songId }.size, byDay.size, streak,
+                rows.groupBy { it.event.songId }.values.sortedByDescending { it.size }.take(5)
+                    .map { it.first().song.title to it.size },
+                ranked(rows.flatMap { r -> r.song.artists.map { it.name } }
+                    .filter { it.isNotBlank() && !it.equals("<unknown>", true) && !it.equals("Unknown artist", true) }),
+                ranked(rows.mapNotNull { folder[it.event.songId] }),
+                byDay.toSortedMap(reverseOrder()).entries.take(7).map { (day, plays) ->
+                    val label = when (day) {
+                        today -> "Today"
+                        today.minusDays(1) -> "Yesterday"
+                        else -> day.format(java.time.format.DateTimeFormatter.ofPattern(if (day.year == today.year) "d MMM" else "d MMM yyyy"))
+                    }
+                    label to plays.sumOf { it.event.playTime }
+                })
         }.flowOn(Dispatchers.Default).collect { summary = it }
     }
-    SettingsPage(nav, "Listening & app usage", horizontalPadding = 16.dp) {
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
+    UtilityPage(nav, "Listening stats") {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             days.forEach { n -> FilterChip(selected = range == n, onClick = { range = n },
-                label = { Text(when(n) { 0 -> "All time"; 1 -> "Today"; else -> "$n days" }) }, modifier = Modifier.padding(end = 6.dp)) }
+                label = { Text(when(n) { 0 -> "All time"; 1 -> "Today"; else -> "$n days" }, fontSize = 14.sp) },
+                modifier = Modifier.heightIn(min = 48.dp)) }
         }
-        (listOf("App open   $app") + summary).forEach { line ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) { Text(line, Modifier.padding(16.dp)) }
+        val data = summary
+        if (data == null) {
+            Note("Loading listening history…")
+        } else {
+            Panel("Listening time") {
+                Text(data.time, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
+                Note(counted(data.plays, "play") + "  ·  " + counted(data.tracks, "song"))
+                if (data.plays > 0) {
+                    Note(counted(data.active, "active day") + if (range != 1 && data.streak > 0) "  ·  ${data.streak}-day streak" else "")
+                } else {
+                    Note("Play a song to see your listening activity here.")
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Time in app", Modifier.weight(1f))
+                    Text(app, fontWeight = FontWeight.SemiBold)
+                }
+                Note("Listening includes background playback. Time in app counts only when Lunera is on screen.")
+            }
+            if (data.recent.isNotEmpty() && range != 1) Panel("Recent listening") {
+                val max = data.recent.maxOf { it.second }.coerceAtLeast(1L)
+                data.recent.forEach { (day, ms) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(day, fontSize = 14.sp)
+                        Text(duration(ms), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                    val width by androidx.compose.animation.core.animateFloatAsState(ms.toFloat()/max, label = "Listening time")
+                    Box(Modifier.fillMaxWidth().height(6.dp).background(IosTheme.colors.label.copy(alpha = .12f), CircleShape)) {
+                        Box(Modifier.fillMaxWidth(width.coerceIn(.01f, 1f)).fillMaxHeight().background(IosTheme.tint, CircleShape))
+                    }
+                }
+            }
+            Ranking("Top songs", data.songs)
+            Ranking("Top artists", data.artists)
+            Ranking("Top folders", data.folders)
         }
-        Text("App time counts foreground use since this update. Listening includes background plays recorded in History.")
-        TextButton(onClick = { reset = true }) { Text("Reset statistics") }
+        TextButton(onClick = { reset = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Reset statistics") }
     }
     val scope = rememberCoroutineScope()
     if (reset) AlertDialog(onDismissRequest = { reset = false }, title = { Text("Reset statistics?") },

@@ -4,37 +4,21 @@
  */
 
 package org.grimmoir.lunera.ui.component
-import org.grimmoir.lunera.ui.ios.compat.Icon
-import androidx.compose.ui.res.painterResource
-import org.grimmoir.lunera.R
-
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.grimmoir.lunera.constants.ThumbnailCornerRadius
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlin.random.Random
+import kotlin.math.sin
 
 @Composable
 fun PlayingIndicator(
@@ -44,47 +28,19 @@ fun PlayingIndicator(
     barWidth: Dp = 4.dp,
     cornerRadius: Dp = ThumbnailCornerRadius,
 ) {
-    val animatables =
-        remember {
-            List(bars) {
-                Animatable(0.1f)
-            }
-        }
-
-    LaunchedEffect(Unit) {
-        delay(300)
-        animatables.forEach { animatable ->
-            launch {
-                while (true) {
-                    animatable.animateTo(Random.nextFloat() * 0.9f + 0.1f)
-                    delay(50)
-                }
-            }
-        }
-    }
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Bottom,
-        modifier = modifier,
-    ) {
-        animatables.forEach { animatable ->
-            Canvas(
-                modifier =
-                Modifier
-                    .fillMaxHeight()
-                    .width(barWidth)
-                    // Isolate each animated bar so its frames don't re-record the
-                    // parent screen and backdrop. This changes recording scope only.
-                    .graphicsLayer(),
-            ) {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(x = 0f, y = size.height * (1 - animatable.value)),
-                    size = size.copy(height = animatable.value * size.height),
-                    cornerRadius = CornerRadius(cornerRadius.toPx()),
-                )
-            }
+    val motion = rememberInfiniteTransition(label = "Playing")
+    val phase = motion.animateFloat(
+        initialValue = 0f, targetValue = 6.2831855f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "Beat",
+    )
+    // Only the artwork layer redraws on each animation frame.
+    Canvas(modifier.width(barWidth * bars + 4.dp * (bars - 1)).graphicsLayer()) {
+        val radius = CornerRadius(cornerRadius.toPx())
+        repeat(bars) { i ->
+            val fraction = .6f + .34f * sin(phase.value * (2 + i % 3) + i * 2f)
+            val height = size.height * fraction
+            drawRoundRect(color, Offset(i * (barWidth + 4.dp).toPx(), size.height - height),
+                size.copy(width = barWidth.toPx(), height = height), radius)
         }
     }
 }
@@ -98,22 +54,21 @@ fun PlayingIndicatorBox(
     // Speed Dial shows animated bars while playing and no glyph while paused.
     showPausedIcon: Boolean = true,
 ) {
-    AnimatedVisibility(
-        visible = isActive && (playWhenReady || showPausedIcon),
-        enter = fadeIn(tween(500)),
-        exit = fadeOut(tween(500)),
+    if (!isActive || (!playWhenReady && !showPausedIcon)) return
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.semantics {
+            stateDescription = if (playWhenReady) "Playing" else "Paused"
+        },
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = modifier,
-        ) {
-            if (playWhenReady) {
-                PlayingIndicator(
-                    color = color,
-                    modifier = Modifier.height(24.dp),
-                )
-            } else {
-                SymbolIcon(symbol = sf("play.fill"), contentDescription = null, tint = color)
+        if (playWhenReady) {
+            PlayingIndicator(color, Modifier.height(20.dp))
+        } else {
+            // Keep the current track marked without displaying a transport button.
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(3) {
+                    Canvas(Modifier.size(4.dp)) { drawCircle(color) }
+                }
             }
         }
     }

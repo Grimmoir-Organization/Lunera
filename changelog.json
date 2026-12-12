@@ -1,32 +1,9 @@
 {
-  "description": "Lunera 2.1.0 preview for users of 2.0.0 Full. Install this preview manually once, then enable Include pre-releases under Software Update to receive future previews.",
+  "description": "Lunera 2.1.1 • A clearer library, listening stats and backups",
   "image": "",
   "changelog": [
-    {
-      "title": "Find songs in place",
-      "items": [
-        "Find and highlight songs without filtering the list or creating a search queue.",
-        "Move between matches and play from the full list in its current order.",
-        "Open History from the bottom navigation bar."
-      ]
-    },
-    {
-      "title": "Folders and playlists",
-      "items": [
-        "Choose a banner colour or crop a photo.",
-        "Use Play, Sort, Focus Song and Shuffle within each collection.",
-        "Keep music folders separate from the folders included in All Songs."
-      ]
-    },
-    {
-      "title": "Personal settings",
-      "items": [
-        "Find settings from the top of the page.",
-        "View foreground app time separately from recorded listening.",
-        "Export a local backup and preview it before merging or replacing selected data.",
-        "Check notification access and choose whether to receive pre-releases.",
-        "Improve wallpaper contrast, video framing and toggle alignment."
-      ]
-    }
+    {"title": "Your library", "items": ["Find and sort songs without an extra Play button.", "See animated bars on the playing song and a quiet marker when paused."]},
+    {"title": "Listening stats", "items": ["Compare listening time with time in the app.", "See daily bars and ranked songs, artists and folders without overlapping titles."]},
+    {"title": "Backup and restore", "items": ["Select a whole row to include it in your backup. Export and import have separate sections."]}
   ]
 }

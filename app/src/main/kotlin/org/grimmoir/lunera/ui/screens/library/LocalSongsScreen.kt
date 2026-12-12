@@ -112,7 +112,7 @@ fun LocalSongsScreen(
     val menuState = LocalMenuState.current
     val playerConnection = LocalPlayerConnection.current ?: return
 
-    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
+    val isPlaying by playerConnection.playbackActive.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
 
     val songs by viewModel.songs.collectAsStateWithLifecycle()
@@ -234,11 +234,8 @@ fun LocalSongsScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (!detail) Text(pluralStringResource(R.plurals.n_song, visibleSongs.size, visibleSongs.size), maxLines = 1, modifier = Modifier.weight(1f), style = AppTheme.typography.titleSmall)
-                        androidx.compose.material3.TextButton(enabled = visibleSongs.isNotEmpty(), onClick = {
-                            playerConnection.playQueue(ListQueue(title, visibleSongs.map { it.toMediaItem() }))
-                        }) { Text("Play") }
                         if (detail) Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { finding = true }) { SymbolIcon(sf("magnifyingglass"), "Find song") }
+                        IconButton(modifier = Modifier.size(48.dp), onClick = { finding = true }) { SymbolIcon(sf("magnifyingglass"), "Find song") }
                         if (detail && !custom && !collectionKey.startsWith("folder:")) androidx.compose.material3.TextButton(onClick = { setLocalOrder("") }) { Text("Reset") }
                         else Text("Sort by", style = AppTheme.typography.labelMedium)
                         SortPopupButton(
@@ -305,7 +302,7 @@ fun LocalSongsScreen(
                 SongListItem(
                     song = song,
                     isActive = song.id == mediaMetadata?.id,
-                    isPlaying = isPlaying,
+                    isPlaying = song.id == mediaMetadata?.id && isPlaying,
                     // On-device files carry neither a like state nor a download state.
                     showLikedIcon = false,
                     subtitleColor = AppTheme.colorScheme.onSurface.copy(alpha = .82f),

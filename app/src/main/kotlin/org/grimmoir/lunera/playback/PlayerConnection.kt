@@ -112,6 +112,10 @@ class PlayerConnection(
         Timber.tag(TAG).d("PlayerConnection state flows initialized successfully")
     }
 
+    // The artwork represents audible playback, not the pending play command.
+    private val advancing = MutableStateFlow(player.isPlaying)
+    val playbackActive: kotlinx.coroutines.flow.StateFlow<Boolean> = advancing
+
     val isEffectivelyPlaying = combine(
         isPlaying,
         service.castConnectionHandler?.isCasting ?: MutableStateFlow(false),
@@ -245,6 +249,7 @@ class PlayerConnection(
         attachedPlayer = newPlayer
         newPlayer.addListener(this)
 
+        advancing.value = newPlayer.isPlaying
         playbackState.value = newPlayer.playbackState
         playWhenReady.value = newPlayer.playWhenReady
         mediaMetadata.value = newPlayer.currentMetadata
@@ -590,6 +595,7 @@ class PlayerConnection(
 
     override fun onEvents(eventPlayer: Player, events: Player.Events) {
         if (eventPlayer !== player) return
+        advancing.value = eventPlayer.isPlaying
         mediaMetadata.value = eventPlayer.currentMetadata
         playbackState.value = eventPlayer.playbackState
         playWhenReady.value = eventPlayer.playWhenReady
