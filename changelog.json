@@ -1,10 +1,14 @@
 {
- "description":"Lunera 2.1.2 · Pre-release",
- "image":"",
- "changelog":[
-  {"title":"Listening stats","items":["Digital listening time and a chart for each period, including Today."]},
-  {"title":"Search","items":["Search your current list without arrows, counters or a separate queue."]},
-  {"title":"Media","items":["Reset, rotate and drag the corners of photos, covers and video backgrounds."]},
-  {"title":"Notifications and updates","items":["Manage playback and download notifications in Android. Update screens label pre-releases and stable releases."]}
- ]
+  "description": "Lunera 2.1.3 · Pre-release",
+  "image": "",
+  "changelog": [
+    {
+      "title": "Update reminders",
+      "items": [
+        "See the version and release type in the notification and in Lunera.",
+        "Choose Later to pause both reminders for this update for 24 hours.",
+        "You can still check for updates manually at any time."
+      ]
+    }
+  ]
 }

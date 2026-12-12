@@ -65,7 +65,6 @@ class App : Application(), SingletonImageLoader.Factory {
                 .runningAppProcesses?.firstOrNull { it.pid == android.os.Process.myPid() }?.processName
         }
         if (processName == "$packageName:crash") return
-        org.grimmoir.lunera.core.UpdateNotificationHelper.cancelUpdateNotification(this)
         // Eclipse addons identify clients by UA; they require "Lunera/<app-version>".
 
         // StrictMode: debug-only, catches main-thread IO before it ships.
@@ -113,6 +112,7 @@ class App : Application(), SingletonImageLoader.Factory {
             }
         }
         org.grimmoir.lunera.utils.LuneraLibraryWorker.schedule(this)
+        org.grimmoir.lunera.core.updater.UpdateReminders.configure(this)
         org.grimmoir.lunera.utils.LuneraLibraryMonitor.start(this)
         CrashHandler.install(this)
 

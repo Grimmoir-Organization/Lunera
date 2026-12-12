@@ -22,6 +22,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
         val version = inputData.getString("version") ?: "unknown"
         val fileSize = inputData.getString("file_size") ?: ""
 
+        DownloadNotificationManager.initialize(applicationContext)
         DownloadNotificationManager.showDownloadStarting(version, fileSize)
 
         try {
@@ -102,7 +103,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             check(downloadFile.renameTo(finalFile))
             DownloadNotificationManager.showDownloadComplete(version, finalFile.absolutePath)
 
-            Result.success(workDataOf("file_path" to finalFile.absolutePath, "installed" to org.grimmoir.lunera.BuildConfig.VERSION_NAME))
+            Result.success(workDataOf("version" to version, "file_path" to finalFile.absolutePath, "installed" to org.grimmoir.lunera.BuildConfig.VERSION_NAME))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

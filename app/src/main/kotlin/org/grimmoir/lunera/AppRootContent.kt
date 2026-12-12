@@ -386,6 +386,7 @@ internal fun AppRootContent(
                 }
             }
 
+            org.grimmoir.lunera.core.updater.UpdatePrompt(navController, currentRoute)
             val effectiveRoute = currentRoute
 
             var downloads by remember { mutableStateOf<Map<String, androidx.media3.exoplayer.offline.Download>>(emptyMap()) }

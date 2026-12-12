@@ -20,7 +20,7 @@ object DownloadNotificationManager {
     private const val NOTIFICATION_ID = 5678
 
     fun initialize(context: Context) {
-        appContext = context
+        appContext = context.applicationContext
         notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

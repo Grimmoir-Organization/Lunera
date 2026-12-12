@@ -11,7 +11,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
+import org.grimmoir.lunera.MainActivity
+import org.grimmoir.lunera.core.updater.*
 import org.grimmoir.lunera.R
 
 object UpdateNotificationHelper {
@@ -22,11 +23,8 @@ object UpdateNotificationHelper {
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     }
 
-    fun showUpdateNotification(context: Context, versionName: String) {
-        if (org.grimmoir.lunera.core.updater.AUTOMATIC_UPDATE_ALERTS_PAUSED) {
-            cancelUpdateNotification(context)
-            return
-        }
+    fun showUpdateNotification(context: Context, versionName: String, preview: Boolean): Boolean {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         val nm = context.getSystemService(NotificationManager::class.java)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -38,21 +36,20 @@ object UpdateNotificationHelper {
             nm.createNotificationChannel(channel)
         }
 
-        // Direct download URL format from luneraupdater - use the full tag (vX.X.X or bX.X.X) or nightly link
-        val apkUrl = if (versionName.contains("nightly", ignoreCase = true)) {
-            "https://nightly.link/Grimmoir-Organization/Lunera/workflows/nightly.yml/main/lunera-gms-nightly.zip"
-        } else {
-            "https://github.com/Grimmoir-Organization/Lunera/releases/download/$versionName/lunera-$versionName.apk"
-        }
-        val intent = Intent(Intent.ACTION_VIEW, apkUrl.toUri())
-
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val pending = PendingIntent.getActivity(context, NOTIFICATION_ID, intent, flags)
+        val open = Intent(context, MainActivity::class.java).setAction(UpdateReminders.OPEN)
+            .putExtra("version", versionName)
+        val pending = PendingIntent.getActivity(context, NOTIFICATION_ID, open, flags)
+        val later = PendingIntent.getBroadcast(context, NOTIFICATION_ID,
+            Intent(context, SnoozeUpdateReceiver::class.java).putExtra("version", versionName), flags)
 
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.lunera_notification)
-            .setContentTitle(context.getString(R.string.update_available_title))
-            .setContentText(versionName)
+            .setContentTitle("Lunera $versionName")
+            .setContentText(ReminderPolicy.label(preview) + " available")
+            .addAction(0, "Later · 24h", later)
+            .addAction(0, "Update", pending)
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()
@@ -61,6 +58,8 @@ object UpdateNotificationHelper {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         ) {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notif)
+            return true
         }
+        return false
     }
 }

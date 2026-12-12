@@ -17,20 +17,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import org.grimmoir.lunera.R
 import org.grimmoir.lunera.constants.EnableHighRefreshRateKey
-import org.grimmoir.lunera.core.UpdateNotificationHelper
-import org.grimmoir.lunera.core.updater.checkForUpdate
-import org.grimmoir.lunera.core.updater.getAutoUpdateCheckSetting
-import org.grimmoir.lunera.core.updater.getLastNotifiedUpdateTag
-import org.grimmoir.lunera.core.updater.saveLastNotifiedUpdateTag
-import org.grimmoir.lunera.core.updater.getUpdateNotificationsSetting
-import org.grimmoir.lunera.core.updater.saveUpdateAvailableState
 import org.grimmoir.lunera.playback.PlayerConnection
 import org.grimmoir.lunera.utils.rememberPreference
-import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.delay
-import timber.log.Timber
-
-/** One-shot app effects: update check, refresh-rate request, and the owner-room toast. */
+/** One-shot app effects: refresh-rate request, and the owner-room toast. */
 @OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalLayoutApi::class,
@@ -40,34 +29,6 @@ import timber.log.Timber
 fun AppStartupEffects(activity: android.app.Activity, playerConnection: PlayerConnection?) {
     val enableHighRefreshRate by rememberPreference(EnableHighRefreshRateKey, defaultValue = true)
     val context = LocalContext.current
-
-    LaunchedEffect(Unit) {
-        if (!getAutoUpdateCheckSetting(context)) return@LaunchedEffect
-        val releaseChecks = context.getSharedPreferences("lunera_update_checks", 0)
-        val age = System.currentTimeMillis() - releaseChecks.getLong("checked", 0L)
-        if (age in 0L until 86_400_000L) return@LaunchedEffect
-
-        delay(2000L.milliseconds)
-        checkForUpdate(
-            context = context,
-            onSuccess = { latestVersion, isAvailable, _, _, _, _, _, _, _ ->
-                releaseChecks.edit().putLong("checked", System.currentTimeMillis()).apply()
-                val currentVersion = BuildConfig.VERSION_NAME
-                Timber.tag("UpdateCheck").d("Startup check success. Latest: $latestVersion, Current: $currentVersion, isAvailable: $isAvailable")
-                saveUpdateAvailableState(context, isAvailable)
-
-                if (isAvailable && getUpdateNotificationsSetting(context) && getLastNotifiedUpdateTag() != latestVersion) {
-                    saveLastNotifiedUpdateTag(latestVersion)
-                    Timber.tag("UpdateCheck").d("Posting update notification for $latestVersion")
-                    UpdateNotificationHelper.showUpdateNotification(context, latestVersion)
-                }
-            },
-            onError = {
-                Timber.tag("UpdateCheck").e("Startup check failed")
-                // Preserve the last known update state when the check fails offline.
-            },
-        )
-    }
 
     LaunchedEffect(enableHighRefreshRate) {
         val window = activity.window

@@ -152,7 +152,7 @@ fun UpdateScreen(navController: NavHostController) {
     }
 
     // Observe WorkManager for download progress
-    LaunchedEffect(Unit) {
+    LaunchedEffect((status as? LuneraUpdateStatus.Available)?.version) {
         WorkManager.getInstance(context)
             .getWorkInfosForUniqueWorkFlow("update_download")
             .collect { workInfos ->
@@ -165,7 +165,8 @@ fun UpdateScreen(navController: NavHostController) {
                     }
                     WorkInfo.State.SUCCEEDED -> {
                         isDownloading = false
-                        isDownloadComplete = workInfo.outputData.getString("installed") == BuildConfig.VERSION_NAME
+                        isDownloadComplete = workInfo.outputData.getString("installed") == BuildConfig.VERSION_NAME &&
+                            workInfo.outputData.getString("version") == (status as? LuneraUpdateStatus.Available)?.version
                         val filePath = workInfo.outputData.getString("file_path")
                         if (filePath != null) {
                             downloadedFile = File(filePath)
@@ -204,6 +205,7 @@ fun UpdateScreen(navController: NavHostController) {
                 onSuccess = { tag, isAvailable, changelog, size, date, description, imageUrl, apkUrl, preview ->
                     saveLastCheckedTime(context, LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a")))
                     saveUpdateAvailableState(context, isAvailable)
+                    if (isAvailable) UpdateReminders.review(context, tag) else UpdateReminders.clear(context)
                     status = if (isAvailable) {
                         LuneraUpdateStatus.Available(
                             version = tag,
@@ -300,8 +302,11 @@ fun UpdateScreen(navController: NavHostController) {
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 AnimatedActionButton(
-                                    text = stringResource(R.string.later),
-                                    onClick = { navController.navigateUp() },
+                                    text = "Later · 24h",
+                                    onClick = {
+                                        UpdateReminders.later(context, currentStatus.version)
+                                        navController.navigateUp()
+                                    },
                                     modifier = Modifier.weight(1f),
                                     isOutlined = true,
                                     enabled = !isDownloading
@@ -340,12 +345,7 @@ fun UpdateScreen(navController: NavHostController) {
                                                 ContextCompat.startActivity(context, installIntent, null)
                                             }
                                         } else {
-                                            val urlToDownload = currentStatus.apkUrl ?: "https://github.com/Grimmoir-Organization/Lunera/releases/download/${currentStatus.version}/lunera-${currentStatus.version}.apk"
-                                            val downloadRequest = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
-                                                .setInputData(workDataOf("apk_url" to urlToDownload, "version" to currentStatus.version, "file_size" to currentStatus.size))
-                                                .addTag("update_download")
-                                                .build()
-                                            WorkManager.getInstance(context).enqueueUniqueWork("update_download", ExistingWorkPolicy.REPLACE, downloadRequest)
+                                            startUpdateDownload(context, currentStatus)
                                             isDownloading = true
                                         }
                                     },
@@ -565,6 +565,14 @@ fun UpdateScreen(navController: NavHostController) {
 }
 
 
+internal fun startUpdateDownload(context: Context, release: LuneraUpdateStatus.Available) {
+    val request = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
+        .setInputData(workDataOf("apk_url" to requireNotNull(release.apkUrl), "version" to release.version, "file_size" to release.size))
+        .addTag("update_download")
+        .build()
+    WorkManager.getInstance(context).enqueueUniqueWork("update_download", ExistingWorkPolicy.REPLACE, request)
+}
+
 const val PREFS_NAME = "settings"
 const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
 const val KEY_LAST_CHECKED_TIME = "last_checked_time"
@@ -594,6 +602,8 @@ fun getAutoUpdateCheckSetting(context: Context): Boolean =
 
 fun saveAutoUpdateCheckSetting(context: Context, enabled: Boolean) {
     updatePrefs().encode(KEY_AUTO_UPDATE_CHECK, enabled)
+    UpdateReminders.configure(context)
+    if (enabled) UpdateReminders.foreground(context, true)
 }
 
 const val KEY_UPDATE_NOTIFICATIONS = "update_notifications"
@@ -603,6 +613,10 @@ fun getUpdateNotificationsSetting(context: Context): Boolean =
 
 fun saveUpdateNotificationsSetting(context: Context, enabled: Boolean) {
     updatePrefs().encode(KEY_UPDATE_NOTIFICATIONS, enabled)
+    if (enabled) {
+        saveLastNotifiedUpdateTag("")
+        UpdateReminders.foreground(context, true)
+    } else org.grimmoir.lunera.core.UpdateNotificationHelper.cancelUpdateNotification(context)
 }
 
 fun saveLastCheckedTime(context: Context, timestamp: String) {
@@ -617,6 +631,7 @@ fun getBetaUpdatesSetting(context: Context): Boolean =
 
 fun saveBetaUpdatesSetting(context: Context, enabled: Boolean) {
     updatePrefs().encode(KEY_BETA_UPDATES, enabled)
+    UpdateReminders.resetChannel(context)
 }
 
 private fun formatGitHubDate(githubDate: String): String = try {
