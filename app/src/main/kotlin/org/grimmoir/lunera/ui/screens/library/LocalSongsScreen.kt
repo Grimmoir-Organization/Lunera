@@ -242,14 +242,14 @@ fun LocalSongsScreen(
                         if (detail && !custom && !collectionKey.startsWith("folder:")) androidx.compose.material3.TextButton(onClick = { setLocalOrder("") }) { Text("Reset") }
                         else Text("Sort by", style = AppTheme.typography.labelMedium)
                         SortPopupButton(
-                        options = LocalSongSortOptions,
-                        selected = sortType,
-                        descending = sortDescending,
-                        onSelectedChange = { if (detail) setLocalOrder(it.name) else setOrder(it) },
-                        onDescendingChange = {
-                            if (detail) { setLocalReverse(it); setLocalOrder(sortType.name) } else setReverse(it)
-                        },
-                    )
+                            options = LocalSongSortOptions,
+                            selected = sortType,
+                            descending = sortDescending,
+                            onSelectedChange = { if (detail) setLocalOrder(it.name) else setOrder(it) },
+                            onDescendingChange = {
+                                if (detail) { setLocalReverse(it); setLocalOrder(sortType.name) } else setReverse(it)
+                            },
+                        )
                     }
                 }
             }
@@ -363,8 +363,17 @@ fun LocalSongsScreen(
             Row(Modifier.padding(start = sideInset + 12.dp, top = top, end = 12.dp)
                 .fillMaxWidth().background(AppTheme.colorScheme.surface, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
                 verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.TextField(query, { query = it }, singleLine = true,
-                    placeholder = { Text("Find song") }, modifier = Modifier.weight(1f).focusRequester(requester))
+                Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    if (query.isEmpty()) Text("Find song", color = AppTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterStart))
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = AppTheme.typography.bodyMedium.copy(color = AppTheme.colorScheme.onSurface),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(AppTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth().focusRequester(requester).padding(vertical = 14.dp),
+                    )
+                }
                 Text(if (matches.isEmpty()) "0" else "${match+1}/${matches.size}")
                 IconButton(enabled = matches.isNotEmpty(), onClick = { match = (match + matches.size - 1) % matches.size }) { SymbolIcon(sf("chevron.up"), "Previous match") }
                 IconButton(enabled = matches.isNotEmpty(), onClick = { match = (match + 1) % matches.size }) { SymbolIcon(sf("chevron.down"), "Next match") }
