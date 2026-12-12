@@ -1679,6 +1679,12 @@ interface DatabaseDao {
     fun insert(event: Event)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun startLocalListen(event: Event): Long
+
+    @Query("UPDATE event SET playTime = playTime + :duration WHERE id = :eventId AND songId = :songId")
+    fun addLocalListenTime(eventId: Long, songId: String, duration: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(map: RelatedSongMap)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)

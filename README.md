@@ -31,13 +31,18 @@ Lunera is a local Android music player. Browse your music folders, search for a 
 
 | Edition | Version prepared here | Android support |
 | --- | --- | --- |
-| Regular Lunera | 1.8.3 — rollback baseline | Android 8.0 and newer |
+| Regular Lunera | 2.0.0 full test build (20001) | Android 8.0 and newer, arm64 or x86_64 |
 
-The release-upload bundle includes the original signed **Lunera-1.8.3.apk** and matching source archive. Downloads appear on GitHub after the release is published.
+The public stable release remains 1.8.3. This branch keeps the full Lunera player and uses the Convx 2.0.5 shuffle policy. It includes Lunera’s custom audio controls, lyrics, artwork, local playlists and widgets. The 2026 signing certificate differs from the one used for 1.8.3. Back up app data before uninstalling an older build.
 
-**Known issue:** 1.8.3 contains the previously reported notification-X crash on Android 15. It is the requested rollback baseline, not a new fix. See [rollback notes](docs/ROLLBACK.md).
+## One offline library
 
-Android normally blocks installing this older version over 1.8.4. Export any app data you need before considering an uninstall; uninstalling clears private app data.
+- Pick **Music folders** during setup or in Settings → Library. Selected roots include their subfolders.
+- Open **Folders in All Songs** to leave individual folders out of the combined list. Every scanned folder is included by default. Include all resets the filter.
+- For example, scan Music, Albums and Podcasts, then uncheck Podcasts in the second setting. Play or shuffle Podcasts from Folders to queue only its tracks. All Songs queues only Music and Albums. Changing the filter leaves the current queue alone until you choose another list.
+- Focus Song locates the current or last-played song. If the song is outside All Songs, the control opens its folder. Search, favorites and local listening history still cover the scanned library.
+- Play starts a history entry. Pause and resume update listening time without adding duplicate entries. Playback history stays on the device.
+- Automatic release checks use GitHub at startup and skip the next 24 hours after success. You can turn them off in Updates. Installation still requires confirmation.
 
 ## Screenshots
 
@@ -73,7 +78,7 @@ Feature availability and known limitations are described in release notes. This 
 3. Open it and allow installation from your browser/file manager if prompted.
 4. Grant audio access or choose your music folders.
 
-For future updates, use the same package and signing key with a higher versionCode. The 1.8.3 rollback has a lower versionCode than 1.8.4; its original APK cannot be treated as an in-place upgrade.
+Use the same signing certificate and a higher version code for in-place updates. The small prototype used a different local storage layout. Set up music folders again when upgrading from it.
 
 ## Build
 
@@ -90,7 +95,7 @@ All required Gradle modules, resources, schemas and tests remain included. Old r
 
 ## Source and releases
 
-Use a tag such as **v1.8.3** in this repository. GitHub generates Source code ZIP and tar.gz archives for a release tag; upload the signed APK separately. A matching manually prepared source archive is also provided in the release bundle.
+This branch is a test build. It does not change the public stable release.
 
 See [publishing instructions](docs/PUBLISHING.md). The existing regular updater points to `Grimmoir-Organization/Lunera`; a separate Lite release must use its own repository.
 

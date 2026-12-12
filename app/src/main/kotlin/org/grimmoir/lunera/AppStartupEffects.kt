@@ -43,11 +43,15 @@ fun AppStartupEffects(activity: android.app.Activity, playerConnection: PlayerCo
 
     LaunchedEffect(Unit) {
         if (!getAutoUpdateCheckSetting(context)) return@LaunchedEffect
+        val releaseChecks = context.getSharedPreferences("lunera_update_checks", 0)
+        val age = System.currentTimeMillis() - releaseChecks.getLong("checked", 0L)
+        if (age in 0L until 86_400_000L) return@LaunchedEffect
 
         delay(2000L.milliseconds)
         checkForUpdate(
             context = context,
             onSuccess = { latestVersion, isAvailable, _, _, _, _, _, _ ->
+                releaseChecks.edit().putLong("checked", System.currentTimeMillis()).apply()
                 val currentVersion = BuildConfig.VERSION_NAME
                 Timber.tag("UpdateCheck").d("Startup check success. Latest: $latestVersion, Current: $currentVersion, isAvailable: $isAvailable")
                 saveUpdateAvailableState(context, isAvailable)

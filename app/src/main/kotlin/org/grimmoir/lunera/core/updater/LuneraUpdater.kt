@@ -580,7 +580,7 @@ fun saveUpdateAvailableState(context: Context, available: Boolean) {
 }
 
 fun getAutoUpdateCheckSetting(context: Context): Boolean =
-    !AUTOMATIC_UPDATE_ALERTS_PAUSED && updatePrefs().decodeBool(KEY_AUTO_UPDATE_CHECK, false)
+    !AUTOMATIC_UPDATE_ALERTS_PAUSED && updatePrefs().decodeBool(KEY_AUTO_UPDATE_CHECK, true)
 
 fun saveAutoUpdateCheckSetting(context: Context, enabled: Boolean) {
     updatePrefs().encode(KEY_AUTO_UPDATE_CHECK, enabled)

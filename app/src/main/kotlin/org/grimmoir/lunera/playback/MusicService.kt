@@ -105,9 +105,6 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.analytics.AnalyticsListener
-import androidx.media3.exoplayer.analytics.PlaybackStats
-import androidx.media3.exoplayer.analytics.PlaybackStatsListener
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -156,7 +153,6 @@ import android.widget.Toast
 import org.grimmoir.lunera.constants.HideExplicitKey
 import org.grimmoir.lunera.constants.HideVideoSongsKey
 import org.grimmoir.lunera.constants.DataSaverEnabledKey
-import org.grimmoir.lunera.constants.HistoryDuration
 import org.grimmoir.lunera.constants.PauseListenHistoryKey
 import org.grimmoir.lunera.constants.PauseOnMute
 import org.grimmoir.lunera.constants.PersistentQueueKey
@@ -310,7 +306,6 @@ private const val DEFAULT_CROSSFADE_SECONDS = 5f
 private const val INSTANT_SILENCE_SKIP_SETTLE_MS = 350L
 
 // Throttle repeated writes triggered by frequent playback-stat reports.
-private const val STATS_WRITE_INTERVAL_MS = 20_000L
 
 /** How far ahead in play order the queue must run dry before the next page is fetched. */
 private const val LOAD_MORE_LOOKAHEAD = 5
@@ -320,8 +315,7 @@ private const val LOAD_MORE_LOOKAHEAD = 5
 @AndroidEntryPoint
 class MusicService :
     MediaLibraryService(),
-    Player.Listener,
-    PlaybackStatsListener.Callback {
+    Player.Listener {
     @Inject
     lateinit var database: MusicDatabase
 
@@ -381,8 +375,27 @@ class MusicService :
     private val persistenceScope =
         CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
-    // Last database write time per media item, used to throttle stats updates.
-    private val lastStatsWriteAt = HashMap<String, Long>()
+    // Only accessed inside Room's serial transaction executor.
+    private var activeListenId = -1L
+    private val listens = LocalListenTracker(
+        start = { id ->
+            val started = LocalDateTime.now()
+            database.transaction {
+                activeListenId = try {
+                    startLocalListen(Event(songId = id, timestamp = started, playTime = 0L))
+                } catch (_: SQLException) {
+                    -1L // The scanner may have removed the track during playback.
+                }
+            }
+        },
+        elapsed = { id, duration ->
+            database.transaction {
+                if (activeListenId != -1L && addLocalListenTime(activeListenId, id, duration) > 0) {
+                    incrementTotalPlayTime(id, duration)
+                }
+            }
+        },
+    )
 
     private val binder = MusicBinder()
 
@@ -695,7 +708,8 @@ class MusicService :
         }
     }
     fun closeLuneraPlayback() {
-        if (luneraClosing) return
+        if (luneraClosing || !isRunning || !playerInitialized.value) return
+        listens.update(null, false, false, android.os.SystemClock.elapsedRealtime())
         markPlaybackClosed(true)
         ++queueRequestVersion // Invalidate any queue/restore request already waiting on I/O.
         sleepTimer.clear()
@@ -732,11 +746,11 @@ class MusicService :
         // Let Media3 receive the empty timeline / IDLE events before detaching its listener.
         // Releasing in the same callback can leave System UI holding the previous media state.
         android.os.Handler(mainLooper).post {
-            if (!luneraClosing) return@post // An explicit Play superseded this close.
+            if (!isRunning || !luneraClosing) return@post // An explicit Play superseded this close.
             if (!luneraSessionReleased) {
-                removeSession(mediaSession)
-                mediaSession.release()
                 luneraSessionReleased = true
+                if (isSessionAdded(mediaSession)) removeSession(mediaSession)
+                mediaSession.release()
             }
             stopForeground(STOP_FOREGROUND_REMOVE)
             getSystemService(android.app.NotificationManager::class.java).cancel(NOTIFICATION_ID)
@@ -1471,7 +1485,6 @@ class MusicService :
 
         player.setOffloadEnabled(cachedOffloadEnabled && !analysisOnly)
         player.skipSilenceEnabled = cachedSkipSilence && !cachedBitPerfect
-        if (!analysisOnly) player.addAnalyticsListener(crashSafe(PlaybackStatsListener(false, this@MusicService)))
 
         if (role == PlayerRole.SESSION) _playerFlow.value = player
         return player
@@ -2073,8 +2086,9 @@ class MusicService :
             return
         }
 
-        if (luneraSessionReleased) initializeMediaSession()
+        if (playWhenReady) markPlaybackClosed(false)
         luneraClosing = false
+        if (luneraSessionReleased) initializeMediaSession()
         currentQueue = queue
         queueTitle = null
         val persistShuffleAcrossQueues = dataStore.get(PersistentShuffleAcrossQueuesKey, false)
@@ -2122,8 +2136,7 @@ class MusicService :
                 player.playWhenReady = playWhenReady
             }
 
-            // Prefetch current and next stream URLs off the loader thread.
-            streamResolver.prefetchUpcoming()
+
 
             if (player.shuffleModeEnabled) {
                 val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
@@ -2664,8 +2677,6 @@ class MusicService :
         previousMediaItemIndex = player.currentMediaItemIndex
         // Normal track changes use the default artwork dissolve; DJ handoffs bypass this listener.
         _crossfadeDurationMs.value = 0L
-        if (player.isPlaying) audioResources.acquireWifiLock()
-        streamResolver.prefetchUpcoming()
 
         playerStallWatchdogs[player]?.let { watchdog ->
             watchdog.armed = mediaItem?.mediaId?.let { losslessStreamMediaIds.contains(it) } == true
@@ -2679,7 +2690,6 @@ class MusicService :
 
         discordUpdateJob?.cancel()
 
-        updateScrobblingForCurrentTrack()
 
         syncCastForMediaItem(mediaItem)
 
@@ -2688,20 +2698,6 @@ class MusicService :
         if (cachedPersistentQueue) {
             queueRepository.saveQueueToDisk()
         }
-    }
-
-    private fun updateScrobblingForCurrentTrack() {
-        scrobbleCoordinator.checkAndSubmitListenBrainzFinished()
-
-        if (!player.playWhenReady || player.playbackState != Player.STATE_READY) return
-
-        val mediaId = player.currentMediaItem?.mediaId ?: return
-
-        if (listenBrainzCurrentMediaId != mediaId) {
-            listenBrainzCurrentMediaId = mediaId
-            listenBrainzCurrentStartTs = System.currentTimeMillis()
-        }
-        scrobbleCoordinator.checkAndSubmitListenBrainzPlayingNow(mediaId)
     }
 
     private fun syncCastForMediaItem(mediaItem: MediaItem?) {
@@ -2782,9 +2778,7 @@ class MusicService :
             }
         }
 
-        if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
-            scrobbleCoordinator.checkAndSubmitListenBrainzFinished()
-        }
+
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -2889,42 +2883,16 @@ class MusicService :
         if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED)) {
             notificationUpdater.updateWidgetUI(player.isPlaying)
             notificationUpdater.restartWidgetProgressTicker()
-            if (player.isPlaying) {
-                audioResources.acquireWifiLock()
-            } else {
-                audioResources.releaseWifiLock()
-            }
-            if (!player.isPlaying && !events.containsAny(Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-                scope.launch {
-                }
-            }
+            if (!player.isPlaying) audioResources.releaseWifiLock()
         }
-
-        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED) && player.isPlaying) {
-            val mediaId = player.currentMetadata?.id
-            if (mediaId != null) {
-                scope.launch {
-                    database.song(mediaId).first()?.let { song ->
-                        updateDiscordRPC(song)
-                    }
-                }
-            }
+        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED)) {
+            listens.update(
+                player.currentMediaItem?.mediaId?.takeUnless { dataStore.get(PauseListenHistoryKey, false) },
+                player.isPlaying && !luneraClosing,
+                events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION),
+                android.os.SystemClock.elapsedRealtime(),
+            )
         }
-
-        if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED)) {
-
-            if (player.isPlaying) {
-                player.currentMediaItem?.mediaId?.let { mediaId ->
-                    if (listenBrainzCurrentMediaId != mediaId) {
-                        scrobbleCoordinator.checkAndSubmitListenBrainzFinished()
-                        listenBrainzCurrentMediaId = mediaId
-                        listenBrainzCurrentStartTs = System.currentTimeMillis()
-                    }
-                    scrobbleCoordinator.checkAndSubmitListenBrainzPlayingNow(mediaId)
-                }
-            }
-        }
-
     }
 
     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -2988,43 +2956,10 @@ class MusicService :
     ) {
         if (totalCount == 0) return
 
-        val indices = if (shufflePlaylistFirst && originalQueueSize in 1 until totalCount) {
-            createPlaylistFirstShuffleOrder(currentIndex, totalCount)
-        } else {
-            createShuffleOrderWithCurrentFirst(currentIndex, totalCount)
-        }
+        val indices = ShuffleOrderPolicy.create(
+            currentIndex.coerceIn(0, totalCount - 1), totalCount, originalQueueSize, shufflePlaylistFirst,
+        )
         player.setShuffleOrder(DefaultShuffleOrder(indices, System.currentTimeMillis()))
-    }
-
-    private fun createPlaylistFirstShuffleOrder(currentIndex: Int, totalCount: Int): IntArray {
-        val originalIndices = (0 until originalQueueSize)
-            .filterTo(mutableListOf()) { it != currentIndex }
-        val addedIndices = (originalQueueSize until totalCount)
-            .filterTo(mutableListOf()) { it != currentIndex }
-
-        originalIndices.shuffle()
-        addedIndices.shuffle()
-
-        val shuffledIndices = IntArray(totalCount)
-        var nextIndex = 0
-        shuffledIndices[nextIndex++] = currentIndex
-
-        originalIndices.forEach { shuffledIndices[nextIndex++] = it }
-        addedIndices.forEach { shuffledIndices[nextIndex++] = it }
-        return shuffledIndices
-    }
-
-    private fun createShuffleOrderWithCurrentFirst(currentIndex: Int, totalCount: Int): IntArray {
-        val shuffledIndices = IntArray(totalCount) { it }
-        shuffledIndices.shuffle()
-
-        val currentIndexInOrder = shuffledIndices.indexOf(currentIndex)
-        if (currentIndexInOrder != -1) {
-            val firstIndex = shuffledIndices[0]
-            shuffledIndices[0] = shuffledIndices[currentIndexInOrder]
-            shuffledIndices[currentIndexInOrder] = firstIndex
-        }
-        return shuffledIndices
     }
 
     override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
@@ -3764,72 +3699,6 @@ class MusicService :
 
     private val streamResolver = StreamResolver()
 
-    // PlaybackStatsListener throws a message-less IllegalArgumentException when an event
-    // carries an older timestamp than its tracker state; a stats glitch must not kill playback.
-    private fun crashSafe(inner: AnalyticsListener): AnalyticsListener =
-        java.lang.reflect.Proxy.newProxyInstance(
-            AnalyticsListener::class.java.classLoader,
-            arrayOf(AnalyticsListener::class.java),
-        ) { _, method, args ->
-            try {
-                method.invoke(inner, *(args ?: emptyArray()))
-            } catch (e: java.lang.reflect.InvocationTargetException) {
-                if (e.cause !is IllegalArgumentException) throw e.cause ?: e
-                reportException(e.cause!!)
-                null
-            }
-        } as AnalyticsListener
-
-
-    override fun onPlaybackStatsReady(
-        eventTime: AnalyticsListener.EventTime,
-        playbackStats: PlaybackStats,
-    ) {
-        val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
-        val historyDurationMs = dataStore[HistoryDuration]?.times(1000f) ?: 30000f
-
-        if (playbackStats.totalPlayTimeMs >= historyDurationMs &&
-            !dataStore.get(PauseListenHistoryKey, false)
-        ) {
-            // Coalesce stats writes: ExoPlayer reports every ~3s during playback, so
-            // without this a single listen inserts a history row and invalidates the
-            // events/stats flows every few seconds. Writing at most once per song per
-            // window keeps short listens recorded while stopping the storm.
-            val now = System.currentTimeMillis()
-            if (now - (lastStatsWriteAt[mediaItem.mediaId] ?: 0L) >= STATS_WRITE_INTERVAL_MS) {
-                lastStatsWriteAt[mediaItem.mediaId] = now
-                database.query {
-                    incrementTotalPlayTime(mediaItem.mediaId, playbackStats.totalPlayTimeMs)
-                    try {
-                        insert(
-                            Event(
-                                songId = mediaItem.mediaId,
-                                timestamp = LocalDateTime.now(),
-                                playTime = playbackStats.totalPlayTimeMs,
-                            ),
-                        )
-                    } catch (_: SQLException) {
-                        // A track can be removed between playback and event insertion.
-                    }
-                }
-            }
-        }
-
-        if (playbackStats.totalPlayTimeMs >= historyDurationMs) {
-            CoroutineScope(Dispatchers.IO).launch {
-                val playbackUrl = database.format(mediaItem.mediaId).first()?.playbackUrl
-                    ?: YTPlayerUtils.playerResponseForMetadata(mediaItem.mediaId, null)
-                        .getOrNull()?.playbackTracking?.videostatsPlaybackUrl?.baseUrl
-                playbackUrl?.let {
-                    YouTube.registerPlayback(null, playbackUrl)
-                        .onFailure {
-                            reportException(it)
-                        }
-                }
-            }
-        }
-    }
-
     /** Queue/automix/player-state persistence to disk, used for crash/kill recovery. */
     inner class QueuePersistenceRepository {
         private var lastWrittenSnapshot: PersistedPlaybackSnapshot? = null
@@ -3901,6 +3770,7 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        listens.update(null, false, false, android.os.SystemClock.elapsedRealtime())
 
         try {
             unregisterReceiver(screenStateReceiver)
@@ -3925,7 +3795,11 @@ class MusicService :
         luneraInternalController?.let { MediaController.releaseFuture(it) }
         luneraInternalController = null
         sleepTimer.clear()
-        if (!luneraSessionReleased) mediaSession.release()
+        if (!luneraSessionReleased) {
+            luneraSessionReleased = true
+            if (isSessionAdded(mediaSession)) removeSession(mediaSession)
+            mediaSession.release()
+        }
         mediaLibrarySessionCallback.release()
         player.removeListener(this)
         player.removeListener(sleepTimer)
@@ -3945,6 +3819,11 @@ class MusicService :
 
     /** Removing the UI task must not stop an ongoing foreground playback session. */
     override fun onTaskRemoved(rootIntent: Intent?) {
+        if (luneraClosing || wasPlaybackClosed()) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
         queueRepository.saveQueueToDisk()
         if (player.playWhenReady && player.mediaItemCount > 0 && !luneraClosing) return
         super.onTaskRemoved(rootIntent)
@@ -4161,7 +4040,6 @@ class MusicService :
         }
 
         sleepTimer.notifySongTransition()
-        if (player.isPlaying) audioResources.acquireWifiLock()
     }
 
     private data class ScrobbleTrack(

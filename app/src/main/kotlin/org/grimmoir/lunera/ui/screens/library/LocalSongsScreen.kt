@@ -57,6 +57,7 @@ import org.grimmoir.lunera.LocalPlayerConnection
 import org.grimmoir.lunera.R
 import org.grimmoir.lunera.constants.LocalSongSortDescendingKey
 import org.grimmoir.lunera.constants.LocalSongSortTypeKey
+import org.grimmoir.lunera.constants.ShowHistoryButtonKey
 import org.grimmoir.lunera.constants.SongSortType
 import org.grimmoir.lunera.extensions.toMediaItem
 import org.grimmoir.lunera.playback.queues.ListQueue
@@ -107,7 +108,8 @@ fun LocalSongsScreen(
     val (sortType, onSortTypeChange) = rememberEnumPreference(LocalSongSortTypeKey, SongSortType.NAME)
     val (sortDescending, onSortDescendingChange) = rememberPreference(LocalSongSortDescendingKey, false)
 
-    val sortedSongs by viewModel.sortedSongs.collectAsStateWithLifecycle()
+    val showHistoryButton by rememberPreference(ShowHistoryButtonKey, true)
+    val sortedSongs by viewModel.allSongs.collectAsStateWithLifecycle()
     val lastPlayed by viewModel.lastPlayed.collectAsStateWithLifecycle()
     val audioPermission = org.grimmoir.lunera.ui.component.rememberLocalAudioPermission { LuneraLibraryMonitor.request() }
     val visibleSongs = if (audioPermission.granted) sortedSongs else emptyList()
@@ -127,8 +129,13 @@ fun LocalSongsScreen(
     val pulse = remember { Animatable(0f) }
     var focusedId by remember { mutableStateOf<String?>(null) }
     var focusJob by remember { mutableStateOf<Job?>(null) }
+    val folders by viewModel.folders.collectAsStateWithLifecycle()
     val songIds = remember(visibleSongs) { visibleSongs.map { it.id } }
     val target = remember(songIds, mediaMetadata?.id, lastPlayed) { SongFocusPosition.find(songIds, mediaMetadata?.id, lastPlayed) }
+    val hiddenFolder = remember(target, folders, mediaMetadata?.id, lastPlayed) {
+        val id = mediaMetadata?.id ?: lastPlayed
+        if (target == null && id != null) folders.firstOrNull { id in it.songIds } else null
+    }
     val highlightColor = AppTheme.colorScheme.primary
 
     // Progressive top blur so the list dissolves under the status bar instead
@@ -159,12 +166,18 @@ fun LocalSongsScreen(
                     modifier = Modifier.padding(horizontal = AppleTokens.Gutter),
                 ) {
                     Text(
-                        text = pluralStringResource(R.plurals.n_song, songs.size, songs.size),
+                        text = pluralStringResource(R.plurals.n_song, visibleSongs.size, visibleSongs.size),
                         style = AppTheme.typography.titleSmall,
                         color = AppTheme.colorScheme.secondary,
                     )
 
                     Spacer(Modifier.weight(1f))
+                    if (showHistoryButton) {
+                        val historyLabel = stringResource(R.string.history)
+                        IconButton(onClick = { navController.navigate("history") { launchSingleTop = true } }) {
+                            SymbolIcon(symbol = sf("SFClock"), contentDescription = historyLabel)
+                        }
+                    }
                     Text("Sort by", style = AppTheme.typography.labelMedium)
                     SortPopupButton(
                         options = LocalSongSortOptions,
@@ -176,6 +189,13 @@ fun LocalSongsScreen(
                 }
             }
 
+            if (visibleSongs.isEmpty() && hiddenFolder != null && audioPermission.granted) {
+                item("focus_hidden") {
+                    androidx.compose.material3.TextButton(onClick = {
+                        navController.navigate("focus_folder/" + android.net.Uri.encode(hiddenFolder.path))
+                    }) { Text("Focus Song · " + hiddenFolder.name) }
+                }
+            }
             if (!audioPermission.granted) {
                 item(key = "permission", contentType = "local_access") {
                     org.grimmoir.lunera.ui.screens.library.apple.LocalAccessCard(
@@ -200,6 +220,15 @@ fun LocalSongsScreen(
                             .fillMaxWidth()
                             .padding(AppleTokens.Gutter),
                     )
+                }
+            }
+
+            if (songs.isNotEmpty() && visibleSongs.isEmpty() && audioPermission.granted) {
+                item("filter_empty") {
+                    androidx.compose.material3.TextButton(
+                        onClick = { navController.navigate("settings/player/all_songs_folders") },
+                        modifier = Modifier.padding(AppleTokens.Gutter),
+                    ) { Text("Choose folders in All Songs") }
                 }
             }
 
@@ -238,15 +267,19 @@ fun LocalSongsScreen(
                             if (focusedId == song.id) drawRoundRect(highlightColor.copy(alpha = 0.28f * pulse.value), cornerRadius = CornerRadius(14.dp.toPx()))
                         }
                         .bounceClick {
-                            if (song.id == mediaMetadata?.id) {
+                            if (song.id == mediaMetadata?.id && AllSongsPolicy.sameQueue(songIds, playerConnection.player.mediaItemCount) {
+                                    playerConnection.player.getMediaItemAt(it).mediaId
+                                }) {
                                 playerConnection.togglePlayPause()
                             } else {
                                 val ordered = currentSongs
+                                val start = ordered.indexOfFirst { it.id == song.id }
+                                if (start < 0) return@bounceClick
                                 playerConnection.playQueue(
                                     ListQueue(
                                         title = context.getString(R.string.songs),
                                         items = ordered.map { it.toMediaItem() },
-                                        startIndex = ordered.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                                        startIndex = start,
                                     ),
                                 )
                             }
@@ -276,7 +309,9 @@ fun LocalSongsScreen(
             hazeState = hazeState,
             onFocusClick = {
                 val position = target
-                if (position != null) {
+                if (position == null && hiddenFolder != null) {
+                    navController.navigate("focus_folder/" + android.net.Uri.encode(hiddenFolder.path))
+                } else if (position != null) {
                     focusJob?.cancel()
                     focusJob = scope.launch {
                         pulse.snapTo(0f)
@@ -293,7 +328,7 @@ fun LocalSongsScreen(
                     }
                 }
             },
-            focusEnabled = target != null,
+            focusEnabled = target != null || hiddenFolder != null,
         )
     }
 }

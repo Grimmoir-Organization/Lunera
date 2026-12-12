@@ -4,6 +4,13 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 
     repositories {
+        exclusiveContent {
+            forRepository { google() }
+            filter {
+                includeModule("androidx.compose.animation", "animation-graphics")
+                includeModule("androidx.compose.animation", "animation-graphics-android")
+            }
+        }
         maven { setUrl("https://maven.aliyun.com/repository/google"); content { includeGroupByRegex("com\\.android.*"); includeGroupByRegex("androidx.*"); includeGroupByRegex("com\\.google\\.android.*"); includeGroupByRegex("com\\.google\\.testing\\.platform.*") } }
         google { content { includeGroupByRegex("com\\.android.*"); includeGroupByRegex("androidx.*"); includeGroupByRegex("com\\.google\\.android.*"); includeGroupByRegex("com\\.google\\.testing\\.platform.*") } }
         mavenCentral()

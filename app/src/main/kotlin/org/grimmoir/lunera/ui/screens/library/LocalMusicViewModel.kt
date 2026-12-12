@@ -56,6 +56,15 @@ class LocalMusicViewModel @Inject constructor(
         if (descending) sorted.asReversed() else sorted
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val excluded = context.dataStore.data.map {
+        it[org.grimmoir.lunera.ui.screens.settings.ExcludedFromAllSongs].orEmpty()
+    }.distinctUntilChanged()
+
+    // Keep the unfiltered flow for history, search, folders and playlists.
+    val allSongs = combine(sortedSongs, LocalFolderIndex.updates, excluded) { rows, index, hidden ->
+        AllSongsPolicy.filter(rows, index.associate { it.path to it.songIds }, hidden) { it.id }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val lastPlayed = callbackFlow {
         val prefs = context.getSharedPreferences("lunera", 0)
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->

@@ -63,9 +63,12 @@ fun NavGraphBuilder.navigationBuilder(
     sharedComposable(Screens.Songs.route) { LocalSongsScreen(navController) }
     sharedComposable(Screens.Playlists.route) { LocalPlaylistsScreen(navController) }
     sharedComposable(Screens.Library.route) { LocalFoldersScreen(navController) }
-    sharedComposable(Screens.Search.route) { org.grimmoir.lunera.ui.screens.search.SearchScreen(navController = navController, pureBlack = false, accountImageUrl = null, accountName = "", onAccountClick = { navController.navigate("settings") }) }
+    sharedComposable(Screens.Search.route) { org.grimmoir.lunera.ui.screens.search.SearchScreen(navController) }
     sharedComposable("local_collection/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
         LocalCollectionScreen(navController, it.arguments?.getString("id").orEmpty())
+    }
+    sharedComposable("focus_folder/{path}", listOf(navArgument("path") { type = NavType.StringType })) {
+        LocalFolderScreen(navController, it.arguments?.getString("path").orEmpty(), focusOnOpen = true)
     }
     sharedComposable("local_folder/{path}", listOf(navArgument("path") { type = NavType.StringType })) {
         LocalFolderScreen(navController, it.arguments?.getString("path").orEmpty())
@@ -84,6 +87,7 @@ fun NavGraphBuilder.navigationBuilder(
     sharedComposable("settings/player/advanced") { PlayerAdvancedSettings(navController, scrollBehavior) }
     sharedComposable("settings/song_transitions") { SongTransitionsScreen(navController) }
     sharedComposable("settings/player/local_folders") { LocalFoldersSettingsScreen(navController, scrollBehavior) }
+    sharedComposable("settings/player/all_songs_folders") { AllSongsFoldersScreen(navController) }
     sharedComposable("settings/scan_music") { ScanMusicScreen(navController, scrollBehavior) }
     sharedComposable("settings/about") { AboutScreen(navController, scrollBehavior) }
     sharedComposable("settings/help/crash_logs") { CrashLogsSettingsScreen(navController) }

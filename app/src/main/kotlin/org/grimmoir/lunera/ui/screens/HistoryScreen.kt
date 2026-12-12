@@ -78,6 +78,7 @@ import androidx.navigation.NavController
 import com.music.innertube.utils.parseCookieString
 import org.grimmoir.lunera.ui.utils.combinedBounceClick
 import org.grimmoir.lunera.LocalPlayerAwareWindowInsets
+import org.grimmoir.lunera.LocalLocalOnlyMode
 import org.grimmoir.lunera.LocalPlayerConnection
 import org.grimmoir.lunera.R
 import com.composables.sfsymbols.monochrome.SFMagnifyingglass
@@ -184,7 +185,7 @@ fun HistoryScreen(
     }
 
     val innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
-    val isLoggedIn = remember(innerTubeCookie) {
+    val isLoggedIn = !LocalLocalOnlyMode.current && remember(innerTubeCookie) {
         "SAPISID" in parseCookieString(innerTubeCookie)
     }
 
@@ -371,6 +372,18 @@ fun HistoryScreen(
                         }
                     }
                 } else {
+                    if (filteredEvents.isEmpty()) {
+                        item(key = "empty_history") {
+                            Text(
+                                text = stringResource(
+                                    if (query.text.isBlank()) R.string.no_listening_history
+                                    else R.string.no_results_found,
+                                ),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                                color = onTint,
+                            )
+                        }
+                    }
                     filteredEvents.forEach { (dateAgo, dateEvents) ->
                         stickyHeader(contentType = "date_header") {
                             NavigationTitle(

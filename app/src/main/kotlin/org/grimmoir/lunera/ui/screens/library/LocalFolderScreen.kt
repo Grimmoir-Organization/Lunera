@@ -28,7 +28,10 @@ import org.grimmoir.lunera.ui.ios.compat.IconButton
 import org.grimmoir.lunera.ui.ios.compat.AppTheme
 import org.grimmoir.lunera.ui.ios.compat.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.*
+import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -64,9 +67,9 @@ import androidx.compose.ui.text.font.FontWeight
 fun LocalFolderScreen(
     navController: NavController,
     path: String,
+    focusOnOpen: Boolean = false,
 ) {
     val context = LocalContext.current
-    val database = LocalDatabase.current.get()
     val menuState = LocalMenuState.current
     val playerConnection = LocalPlayerConnection.current ?: return
 
@@ -74,21 +77,36 @@ fun LocalFolderScreen(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
     val (accentColor, onAccentColor) = rememberGlobalAccentColors()
 
-    val songs by produceState(initialValue = emptyList<Song>(), path) {
-        val ids = LocalFolderIndex.songIdsFor(context, path)
-        if (ids.isEmpty()) {
-            value = emptyList()
-            return@produceState
-        }
-        // MediaStore's order is the folder's order; Room's IN query is not, so
-        // restore it rather than showing an arbitrary shuffle.
-        val order = ids.withIndex().associate { (index, id) -> id to index }
-        database.songsByIds(ids).collect { rows ->
-            value = rows.sortedBy { order[it.id] ?: Int.MAX_VALUE }
+    val vm: LocalMusicViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    val folders by vm.folders.collectAsStateWithLifecycle()
+    val library by vm.songs.collectAsStateWithLifecycle()
+    val lastPlayed by vm.lastPlayed.collectAsStateWithLifecycle()
+    // Avoid a SQLite IN query for every track in a large folder and follow rescans.
+    val songs by produceState(emptyList<Song>(), path, folders, library) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val byId = library.associateBy { it.id }
+            folders.firstOrNull { it.path == path }?.songIds.orEmpty().mapNotNull(byId::get)
         }
     }
-
+    val ids = remember(songs) { songs.map { it.id } }
     val lazyListState = rememberLazyListState()
+    var focusRequest by remember { mutableIntStateOf(if (focusOnOpen) 1 else 0) }
+    var highlighted by remember { mutableStateOf<String?>(null) }
+    val focusId = mediaMetadata?.id ?: lastPlayed
+    LaunchedEffect(focusRequest, ids, focusId) {
+        if (focusRequest == 0 || focusId == null) return@LaunchedEffect
+        val index = ids.indexOf(focusId)
+        if (index < 0) return@LaunchedEffect
+        val row = index + 3 // cover, title, play controls
+        if (kotlin.math.abs(row - lazyListState.firstVisibleItemIndex) > 15) {
+            lazyListState.scrollToItem((row - 2).coerceAtLeast(0))
+        }
+        lazyListState.animateScrollToItem(row, -lazyListState.layoutInfo.viewportEndOffset / 3)
+        highlighted = focusId
+        kotlinx.coroutines.delay(900)
+        highlighted = null
+        focusRequest = 0
+    }
 
     fun playFolder(shuffle: Boolean) {
         val queueSongs = if (shuffle) songs.shuffled() else songs
@@ -113,13 +131,20 @@ fun LocalFolderScreen(
             }
 
             item(key = "title") {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(
                     text = path.substringAfter(':').substringAfterLast('/'),
                     style = AppTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 )
+                if (focusId != null && focusId in ids) {
+                    IconButton(onClick = { focusRequest++ }) {
+                        SymbolIcon(symbol = sf("scope"), contentDescription = "Focus Song")
+                    }
+                }
+                }
             }
 
             if (songs.isNotEmpty()) {
@@ -154,6 +179,7 @@ fun LocalFolderScreen(
                 items = songs,
                 key = { _, song -> song.id },
             ) { index, song ->
+                val tint by animateColorAsState(if (highlighted == song.id) accentColor.copy(alpha = .24f) else Color.Transparent)
                 SongListItem(
                     song = song,
                     isActive = song.id == mediaMetadata?.id,
@@ -178,8 +204,11 @@ fun LocalFolderScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(tint)
                         .bounceClick {
-                            if (song.id == mediaMetadata?.id) {
+                            if (song.id == mediaMetadata?.id && AllSongsPolicy.sameQueue(ids, playerConnection.player.mediaItemCount) {
+                                    playerConnection.player.getMediaItemAt(it).mediaId
+                                }) {
                                 playerConnection.togglePlayPause()
                             } else {
                                 playerConnection.playQueue(

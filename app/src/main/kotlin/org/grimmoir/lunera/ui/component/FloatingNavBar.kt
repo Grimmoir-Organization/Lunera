@@ -70,7 +70,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -537,11 +539,16 @@ fun NavBarSearchInputBar(
     // rather than exiting search entirely — the visible back arrow does that.
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    BackHandler {
+    val closeKeyboard = {
         focusManager.clearFocus()
         keyboardController?.hide()
         state.onCloseKeyboard()
     }
+    val submitSearch = {
+        state.onSubmit(state.query.text)
+        closeKeyboard()
+    }
+    BackHandler(onBack = closeKeyboard)
 
     // Let the mini player/icon finish sliding down and out (the AnimatedContent
     // transition in AppFloatingNavBar) before pulling the keyboard up — opening
@@ -608,9 +615,9 @@ fun NavBarSearchInputBar(
                 // (or don't reliably report it at all) — handle every plausible
                 // submit action so the button always does something.
                 keyboardActions = KeyboardActions(
-                    onSearch = { state.onSubmit(state.query.text) },
-                    onDone = { state.onSubmit(state.query.text) },
-                    onGo = { state.onSubmit(state.query.text) },
+                    onSearch = { submitSearch() },
+                    onDone = { submitSearch() },
+                    onGo = { submitSearch() },
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -624,12 +631,12 @@ fun NavBarSearchInputBar(
                     // the IME search action through KeyboardActions.onSearch — catch
                     // the raw Enter key too so submit isn't only reachable by tapping
                     // a suggestion.
-                    .onKeyEvent {
-                        if (it.key == Key.Enter) {
-                            state.onSubmit(state.query.text)
-                            true
-                        } else {
+                    .onPreviewKeyEvent {
+                        if (it.key != Key.Enter && it.key != Key.NumPadEnter) {
                             false
+                        } else {
+                            if (it.type == KeyEventType.KeyUp) submitSearch()
+                            true
                         }
                     }
             )

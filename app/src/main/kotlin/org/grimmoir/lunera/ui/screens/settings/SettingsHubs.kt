@@ -95,7 +95,8 @@ object SettingsHubs {
     ))
     val playback = player
     val library = SettingsHub("library", "Library", R.drawable.music_note, { systemOrange }, listOf(
-        SettingsLinkGroup(null, listOf(SettingsLink("Music folders", R.drawable.music_note, { systemOrange }, route("settings/player/local_folders"), "Choose folders and scan for changes")))
+        SettingsLinkGroup(null, listOf(SettingsLink("Music folders", R.drawable.music_note, { systemOrange }, route("settings/player/local_folders"), "Choose folders and scan for changes"),
+            SettingsLink("Folders in All Songs", R.drawable.music_note, { systemOrange }, route("settings/player/all_songs_folders"), "Choose which scanned folders play together")))
     ))
     val updates = SettingsHub("updates", "Updates", R.drawable.info, { systemGray }, listOf(
         SettingsLinkGroup(null, listOf(SettingsLink("Updates", R.drawable.info, { systemGray }, route("settings/update"), "Check for new Lunera releases")))

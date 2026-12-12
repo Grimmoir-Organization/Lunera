@@ -114,11 +114,12 @@ fun rememberAppSearchController(
     val visualOverride = remember { mutableStateOf<Boolean?>(null) }
     var searchVisualOverride by visualOverride
 
-    val onSearch: (String) -> Unit = remember(localOnlyMode) {
-        { searchQuery ->
+    val onSearch: (String) -> Unit = remember(searchSource, navController, context, ioScope, database) {
+        { input ->
+            val searchQuery = input.trim()
             if (searchQuery.isNotEmpty()) {
                 // Local results are already shown live, so submitting only saves history.
-                if (!localOnlyMode) navController.openSearchResults(searchQuery) {
+                if (searchSource == SearchSource.ONLINE) navController.openSearchResults(searchQuery) {
                     // launchSingleTop can drop a new query because args share one destination ID.
                     popUpTo("search/{query}") { inclusive = true }
                 }
@@ -136,15 +137,21 @@ fun rememberAppSearchController(
 
     // Let the nav bar animation finish before navigating to avoid overlapping transitions.
     val enterSearch: () -> Unit = remember(navController, coroutineScope) {
-        {
+        enter@{
+            if (navController.currentDestination?.route == Screens.Search.route) {
+                searchKeyboardActive = true
+                return@enter
+            }
+            if (searchVisualOverride == true) return@enter
+            val origin = navController.currentBackStackEntry
             searchVisualOverride = true
             coroutineScope.launch {
                 delay(SearchNavTransitionDelayMs)
-                // Search starts from the tab root, even when opened from a detail screen.
-                if (!AppRoutePolicy.isTabRoot(navController.currentDestination?.route)) {
-                    navController.popBackStack(navController.graph.startDestinationId, inclusive = false)
+                if (searchVisualOverride != true) return@launch
+                if (navController.currentBackStackEntry == origin) {
+                    navController.navigate(Screens.Search.route) { launchSingleTop = true }
+                    searchKeyboardActive = true
                 }
-                navController.navigate(Screens.Search.route) { launchSingleTop = true }
                 searchVisualOverride = null
             }
         }
@@ -155,9 +162,12 @@ fun rememberAppSearchController(
             searchVisualOverride = false
             coroutineScope.launch {
                 delay(SearchNavTransitionDelayMs)
-                // Remove the input and results destinations so cancel returns to the prior screen.
-                if (!navController.popBackStack(Screens.Search.route, inclusive = true)) {
-                    navController.navigateUp()
+                if (searchVisualOverride != false) return@launch
+                // If search was still opening, there is no search destination to pop.
+                val currentRoute = navController.currentDestination?.route
+                if (currentRoute == Screens.Search.route || currentRoute?.startsWith("search/") == true) {
+                    navController.popBackStack(Screens.Search.route, inclusive = true)
+                    queryState.value = TextFieldValue()
                 }
                 searchVisualOverride = null
             }

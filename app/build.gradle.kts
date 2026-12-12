@@ -15,7 +15,7 @@ val appVersionMajor = versionProps.getProperty("VERSION_MAJOR").toInt()
 val appVersionMinor = versionProps.getProperty("VERSION_MINOR").toInt()
 val appVersionPatch = versionProps.getProperty("VERSION_PATCH").toInt()
 // 1.5.1 -> 10501. Room for MINOR/PATCH up to 99 each before a scheme change is needed.
-val appVersionCode = appVersionMajor * 10_000 + appVersionMinor * 100 + appVersionPatch
+val appVersionCode = appVersionMajor * 10_000 + appVersionMinor * 100 + appVersionPatch + 1 // Supersede the early 2.0 prototype (20000).
 val appVersionName = "$appVersionMajor.$appVersionMinor.$appVersionPatch"
 
 plugins {
