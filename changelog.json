@@ -1,14 +1,9 @@
 {
-  "description": "Lunera 2.1.3 · Pre-release",
+  "description": "Lunera 2.1.4 · Pre-release",
   "image": "",
   "changelog": [
-    {
-      "title": "Update reminders",
-      "items": [
-        "See the version and release type in the notification and in Lunera.",
-        "Choose Later to pause both reminders for this update for 24 hours.",
-        "You can still check for updates manually at any time."
-      ]
-    }
+    {"title":"Banners and wallpapers","items":["Use the pencil to edit your banner. The crop grid shows the area that will appear on screen.","Use the checkmark to save, or the X to cancel."]},
+    {"title":"Listening stats","items":["Compare listening time on a labeled chart and see play counts at a glance."]},
+    {"title":"Software Update","items":["See the available version and release type directly in Updates."]}
   ]
 }

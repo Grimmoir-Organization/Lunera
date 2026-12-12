@@ -1,6 +1,7 @@
 package org.grimmoir.lunera.ui.screens.settings;
 
 import androidx.compose.ui.graphics.GraphicsLayerScope;
+import androidx.compose.ui.geometry.Rect;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
@@ -42,5 +43,24 @@ public class MediaFrameTest {
                 assertTrue((sideways ? x : y) + .01 >= 800 + 2 * Math.abs(values.get("setTranslationY")));
             }
         }
+    }
+
+    @Test public void bannerPreviewMatchesSavedSliceAtEveryOrientation() {
+        Rect selection = new Rect(.07f, .26f, .92f, .74f);
+        for (float aspect : new float[]{.45f, 1f, 1.78f, 3f, 6f}) {
+            Rect slice = BackgroundCropDialogKt.visibleFrame(selection, aspect, 3f);
+            assertEquals(3f, slice.getWidth() * aspect / slice.getHeight(), .0001f);
+            assertEquals(selection.getLeft() + selection.getRight(), slice.getLeft() + slice.getRight(), .0001f);
+            assertEquals(selection.getTop() + selection.getBottom(), slice.getTop() + slice.getBottom(), .0001f);
+            assertTrue(slice.getLeft() >= selection.getLeft() && slice.getTop() >= selection.getTop());
+            assertTrue(slice.getRight() <= selection.getRight() + .0001f && slice.getBottom() <= selection.getBottom() + .0001f);
+        }
+    }
+
+    @Test public void fullWidthCropKeepsChosenVerticalPosition() {
+        Rect slice = BackgroundCropDialogKt.visibleFrame(new Rect(0f, .1f, 1f, .3f), .6f, 3f);
+        assertEquals(.1f, slice.getTop(), .0001f);
+        assertEquals(.3f, slice.getBottom(), .0001f);
+        assertEquals(1f, slice.getWidth(), .0001f);
     }
 }

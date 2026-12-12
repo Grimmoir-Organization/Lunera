@@ -1,6 +1,10 @@
 /** Copyright (C) 2026 Grimmoir Organization. SPDX-License-Identifier: GPL-3.0-only */
 package org.grimmoir.lunera.ui.screens.settings
 
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.res.painterResource
+import org.grimmoir.lunera.R
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
@@ -87,6 +91,16 @@ internal fun EditPickedImage(uri: Uri, dismiss: () -> Unit, permanent: Boolean =
     }
 }
 
+// A freeform selection can be taller or wider than its destination.
+// Preview the actual central slice that fits the banner, including after rotation.
+internal fun visibleFrame(box: Rect, aspect: Float, target: Float): Rect {
+    val w = min(box.width, box.height * target / aspect)
+    val h = min(box.height, box.width * aspect / target)
+    val x = (box.left + (box.width - w) / 2).coerceAtLeast(0f)
+    val y = (box.top + (box.height - h) / 2).coerceAtLeast(0f)
+    return Rect(x, y, min(1f, x + w), min(1f, y + h))
+}
+
 private fun initialBox(aspect: Float, target: Float): Rect {
     val w = min(1f, target / aspect).coerceAtLeast(.06f)
     val h = min(1f, aspect / target).coerceAtLeast(.06f)
@@ -133,14 +147,22 @@ private fun FrameEditor(uri: Uri, target: Float, initial: MediaFrame?, video: Bo
     val box = selection ?: initialBox(aspect, target)
     Dialog(onDismissRequest = { if (!busy) dismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Color(0xFF111115)).safeDrawingPadding().padding(12.dp)) {
-            @Composable fun Action(label: String, enabled: Boolean = true, click: () -> Unit) {
-                Text(label, Modifier.clickable(enabled = enabled && !busy, onClick = click)
-                    .padding(horizontal = 14.dp, vertical = 14.dp), color = if (enabled) Color.White else Color.Gray)
+            @Composable fun Action(icon: Int, label: String, enabled: Boolean = true, click: () -> Unit) {
+                IconButton(onClick = click, enabled = enabled && !busy, modifier = Modifier.size(48.dp)) {
+                    Icon(painterResource(icon), label, Modifier.size(40.dp)
+                        .background(if (icon == R.drawable.check) Color(0xffba3452) else Color(0xff303036),
+                            androidx.compose.foundation.shape.CircleShape).padding(9.dp),
+                        tint = if (enabled && !busy) Color.White else Color.Gray)
+                }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Action("Cancel") { dismiss() }
-                Action(if (busy) "Saving…" else "Done", bitmap != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Action(R.drawable.close, "Cancel") { dismiss() }
+                Text(if (busy) "Saving…" else if (target == 3f) "Crop banner" else "Adjust frame",
+                    color = Color.White, fontSize = 17.sp)
+                Action(R.drawable.check, "Done", bitmap != null) {
                     val image = bitmap ?: return@Action
+                    val box = if (target == 3f) visibleFrame(box, aspect, target) else box
                     val frame = MediaFrame(turns, box, aspect)
                     if (motion) { save(null, frame); return@Action }
                     busy = true
@@ -172,15 +194,27 @@ private fun FrameEditor(uri: Uri, target: Float, initial: MediaFrame?, video: Bo
                         if (busy) return@pointerInput
                         var horizontal = 0
                         var vertical = 0
+                        var moving = false
                         detectDragGestures(onDragStart = { point ->
                             fun edge(p: Float, a: Float, b: Float) = when {
-                                min(abs(p-a), abs(p-b)) > 26.dp.toPx() -> 0
+                                min(abs(p-a), abs(p-b)) > min(22.dp.toPx(), (b-a)*.24f) -> 0
                                 abs(p-a) < abs(p-b) -> -1
                                 else -> 1
                             }
+                            val pointInImage = Offset(point.x / size.width, point.y / size.height)
+                            val area = Rect(current.left*size.width, current.top*size.height,
+                                current.right*size.width, current.bottom*size.height)
+                            if (!area.inflate(22.dp.toPx()).contains(point)) {
+                                moving = false
+                                horizontal = 0
+                                vertical = 0
+                                return@detectDragGestures
+                            }
+                            moving = current.contains(pointInImage)
                             horizontal = edge(point.x, current.left*size.width, current.right*size.width)
                             vertical = edge(point.y, current.top*size.height, current.bottom*size.height)
                         }) { change, delta ->
+                            if (!moving && horizontal == 0 && vertical == 0) return@detectDragGestures
                             change.consume()
                             val b = selection ?: current
                             val dx = delta.x / size.width
@@ -195,12 +229,21 @@ private fun FrameEditor(uri: Uri, target: Float, initial: MediaFrame?, video: Bo
                         }
                     }) {
                         val r = Rect(box.left*size.width, box.top*size.height, box.right*size.width, box.bottom*size.height)
-                        val shade = Color.Black.copy(alpha = .6f)
-                        drawRect(shade, size = Size(size.width,r.top))
-                        drawRect(shade, Offset(0f,r.bottom), Size(size.width,size.height-r.bottom))
-                        drawRect(shade, Offset(0f,r.top), Size(r.left,r.height))
-                        drawRect(shade, r.topRight, Size(size.width-r.right,r.height))
-                        drawRect(Color.White, r.topLeft, r.size, style = Stroke(1.5.dp.toPx()))
+                        val crop = if (target == 3f) visibleFrame(box, aspect, target) else box
+                        val view = Rect(crop.left*size.width, crop.top*size.height, crop.right*size.width, crop.bottom*size.height)
+                        val shade = Color.Black.copy(alpha = .62f)
+                        drawRect(shade, size = Size(size.width,view.top))
+                        drawRect(shade, Offset(0f,view.bottom), Size(size.width,size.height-view.bottom))
+                        drawRect(shade, Offset(0f,view.top), Size(view.left,view.height))
+                        drawRect(shade, view.topRight, Size(size.width-view.right,view.height))
+                        drawRect(Color.White, view.topLeft, view.size, style = Stroke(1.5.dp.toPx()))
+                        for (i in 1..2) {
+                            val x = view.left + i * view.width / 3
+                            val y = view.top + i * view.height / 3
+                            drawLine(Color.White.copy(.34f), Offset(x,view.top), Offset(x,view.bottom), 1.dp.toPx())
+                            drawLine(Color.White.copy(.34f), Offset(view.left,y), Offset(view.right,y), 1.dp.toPx())
+                        }
+                        if (r != view) drawRect(Color.White.copy(.5f), r.topLeft, r.size, style = Stroke(1.dp.toPx()))
                         listOf(r.topLeft, r.topRight, r.bottomLeft, r.bottomRight).forEach { drawCircle(Color.White, 6.dp.toPx(), it) }
                     }
                 } else if (!error) Text("Loading…", color = Color.White)
@@ -208,9 +251,9 @@ private fun FrameEditor(uri: Uri, target: Float, initial: MediaFrame?, video: Bo
             Text(if (error) "Could not edit this file" else "Drag corners to crop or drag inside to move",
                 Modifier.align(Alignment.CenterHorizontally), color = Color.LightGray, fontSize = 14.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Action("Reset", bitmap != null) { turns = 0; selection = Rect(0f,0f,1f,1f) }
-                Action("Rotate", bitmap != null) {
-                    selection = Rect(1-box.bottom, box.left, 1-box.top, box.right)
+                Action(R.drawable.restore, "Reset", bitmap != null) { turns = 0; selection = null; error = false }
+                Action(R.drawable.lunera_rotate, "Rotate clockwise", bitmap != null) {
+                    selection = if (target == 3f) null else Rect(1-box.bottom, box.left, 1-box.top, box.right)
                     turns = (turns+1)%4
                 }
             }

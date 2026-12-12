@@ -204,7 +204,7 @@ fun UpdateScreen(navController: NavHostController) {
                 context = context,
                 onSuccess = { tag, isAvailable, changelog, size, date, description, imageUrl, apkUrl, preview ->
                     saveLastCheckedTime(context, LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a")))
-                    saveUpdateAvailableState(context, isAvailable)
+                    saveUpdateAvailableState(context, isAvailable, tag, preview)
                     if (isAvailable) UpdateReminders.review(context, tag) else UpdateReminders.clear(context)
                     status = if (isAvailable) {
                         LuneraUpdateStatus.Available(
@@ -590,11 +590,29 @@ fun saveLastNotifiedUpdateTag(tag: String) {
 
 private fun updatePrefs(): MMKV = MMKV.mmkvWithID(PREFS_NAME)
 
-fun getUpdateAvailableState(context: Context): Boolean =
-    !AUTOMATIC_UPDATE_ALERTS_PAUSED && updatePrefs().decodeBool(KEY_UPDATE_AVAILABLE, false)
+data class ReleaseNotice(val version: String, val preview: Boolean)
 
-fun saveUpdateAvailableState(context: Context, available: Boolean) {
-    updatePrefs().encode(KEY_UPDATE_AVAILABLE, available)
+private val noticeState by lazy {
+    val prefs = updatePrefs()
+    val tag = prefs.decodeString("release_tag", "").orEmpty()
+    val preview = prefs.decodeBool("release_preview", false)
+    androidx.compose.runtime.mutableStateOf(
+        if (prefs.decodeBool(KEY_UPDATE_AVAILABLE, false) && isNewerVersion(tag, BuildConfig.VERSION_NAME) &&
+            (!preview || prefs.decodeBool(KEY_BETA_UPDATES, false))) ReleaseNotice(tag, preview) else null
+    )
+}
+
+fun currentReleaseNotice(): ReleaseNotice? = noticeState.value
+
+fun getUpdateAvailableState(context: Context): Boolean =
+    !AUTOMATIC_UPDATE_ALERTS_PAUSED && currentReleaseNotice() != null
+
+fun saveUpdateAvailableState(context: Context, available: Boolean, tag: String = "", preview: Boolean = false) {
+    val prefs = updatePrefs()
+    prefs.encode("release_tag", if (available) tag else "")
+    prefs.encode("release_preview", preview)
+    prefs.encode(KEY_UPDATE_AVAILABLE, available)
+    noticeState.value = if (available && tag.isNotBlank()) ReleaseNotice(tag, preview) else null
 }
 
 fun getAutoUpdateCheckSetting(context: Context): Boolean =

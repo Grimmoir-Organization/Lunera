@@ -1,6 +1,10 @@
 package org.grimmoir.lunera.ui.screens.settings
 
 import android.content.Context
+import androidx.compose.ui.res.painterResource
+import org.grimmoir.lunera.R
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.shape.RoundedCornerShape
 import android.provider.Settings
 import android.content.Intent
 import androidx.compose.ui.Alignment
@@ -73,7 +77,7 @@ internal fun UsagePage(nav: NavController) {
     val days = listOf(1, 7, 30, 0)
     var range by remember { mutableIntStateOf(7) }
     var reset by remember { mutableStateOf(false) }
-    var app by remember { mutableStateOf("") }
+    var app by remember(range) { mutableStateOf("00:00:00") }
     var summary by remember(range) { mutableStateOf<UsageSummary?>(null) }
     LaunchedEffect(range, reset) {
         while (isActive) {
@@ -133,39 +137,33 @@ internal fun UsagePage(nav: NavController) {
         if (data == null) {
             Note("Loading listening history…")
         } else {
-            Panel("Listening time") {
+            Panel("Listening time", R.drawable.graphic_eq) {
                 Text(data.time, fontSize = 32.sp, lineHeight = 38.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                Note(counted(data.plays, "play") + "  ·  " + counted(data.tracks, "song"))
-                val peak = data.recent.maxOf { it.second }.coerceAtLeast(1)
-                Row(Modifier.fillMaxWidth().height(94.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.Bottom) {
-                    for ((label, ms) in data.recent) {
-                        Box(Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = "$label, ${duration(ms)}" },
-                            contentAlignment = Alignment.BottomCenter) {
-                            Box(Modifier.widthIn(max = 26.dp).fillMaxWidth().heightIn(min = 2.dp)
-                                .fillMaxHeight((ms.toFloat() / peak).coerceIn(0f, 1f))
-                                .background(if (ms == 0L) IosTheme.colors.label.copy(alpha = .22f) else IosTheme.tint, CircleShape))
-                        }
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatIcon(R.drawable.play)
+                    Note(counted(data.plays, "play"))
+                    Spacer(Modifier.width(4.dp))
+                    StatIcon(R.drawable.music_note)
+                    Note(counted(data.tracks, "song"))
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    val ticks = when (data.recent.size) {
-                        24 -> if (range == 1) listOf(0, 6, 12, 18, 23) else listOf(0, 12, 23)
-                        7 -> if (range == 7) (0..6).toList() else listOf(0, 3, 6)
-                        else -> listOf(0, data.recent.size / 2, data.recent.lastIndex).distinct()
-                    }
-                    ticks.forEach { Text(data.recent[it].first, fontSize = 12.sp) }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Note("Time in app")
-                    Text(app, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+                if (data.plays == 0) Note("No listening history for this period.")
+                else ListeningChart(data.recent, range)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatIcon(R.drawable.history)
+                    Text("Time in app", Modifier.weight(1f), fontSize = 14.sp)
+                    Text(app, fontSize = 16.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
                 }
             }
-            Ranking("Top songs", data.songs)
-            Ranking("Top artists", data.artists)
-            Ranking("Top folders", data.folders)
+            Ranking("Top songs", R.drawable.music_note, data.songs)
+            Ranking("Top artists", R.drawable.artist, data.artists)
+            Ranking("Top folders", R.drawable.lunera_folder_outline, data.folders)
         }
-        TextButton(onClick = { reset = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Reset statistics") }
+        TextButton(onClick = { reset = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            StatIcon(R.drawable.restore)
+            Spacer(Modifier.width(8.dp))
+            Text("Reset statistics")
+        }
     }
     val scope = rememberCoroutineScope()
     if (reset) AlertDialog(onDismissRequest = { reset = false }, title = { Text("Reset statistics?") },
@@ -176,6 +174,57 @@ internal fun UsagePage(nav: NavController) {
             UsageClock.start()
             reset = false
         } }) { Text("Reset") } }, dismissButton = { TextButton(onClick = { reset = false }) { Text("Cancel") } })
+}
+
+@Composable
+private fun StatIcon(icon: Int) {
+    androidx.compose.material3.Icon(painterResource(icon), null, Modifier.size(18.dp), tint = IosTheme.tint)
+}
+
+@Composable
+private fun ListeningChart(values: List<Pair<String, Long>>, range: Int) {
+    val peak = values.maxOf { it.second }.coerceAtLeast(1L)
+    val grid = IosTheme.colors.label.copy(.12f)
+    val radius = RoundedCornerShape(5.dp)
+    Row(Modifier.fillMaxWidth().height(112.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.End) {
+            val scale = when {
+                peak >= 3_600_000 -> 3_600_000L to "h"
+                peak >= 60_000 -> 60_000L to "m"
+                else -> 1000L to "s"
+            }
+            for (fraction in listOf(1f, .5f, 0f)) {
+                val n = peak * fraction / scale.first
+                val label = if (fraction == 0f) "0" else if (n < .1f) "<0.1" + scale.second
+                    else "%.1f".format(java.util.Locale.ROOT, n).removeSuffix(".0") + scale.second
+                Text(label, fontSize = 11.sp, color = IosTheme.colors.label.copy(.8f))
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 7.dp)) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                repeat(3) { Spacer(Modifier.fillMaxWidth().height(1.dp).background(grid)) }
+            }
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
+                for ((label, ms) in values) {
+                    Box(Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = "$label, ${duration(ms)}" },
+                        contentAlignment = Alignment.BottomCenter) {
+                        if (ms > 0) Box(Modifier.widthIn(max = 26.dp).fillMaxWidth(.72f)
+                            .fillMaxHeight((ms.toFloat() / peak).coerceIn(.03f, 1f))
+                            .background(IosTheme.tint.copy(if (ms == peak) 1f else .66f), radius))
+                    }
+                }
+            }
+        }
+    }
+    val ticks = when {
+        range == 1 -> listOf(0, 6, 12, 18, 23)
+        range == 7 -> (0..6).toList()
+        else -> listOf(0, values.size / 2, values.lastIndex).distinct()
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        ticks.forEach { Text(values[it].first, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center) }
+    }
 }
 
 @Composable

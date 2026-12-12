@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -292,7 +293,11 @@ fun HomeBackgroundControls() {
         }
 
         if (path.isNotEmpty()) {
-            TextButton(onClick = { pendingCrop = originalPath.takeIf { File(it).isFile } ?: path }) { Text("Adjust background framing") }
+            TextButton(onClick = { pendingCrop = originalPath.takeIf { File(it).isFile } ?: path }) {
+                androidx.compose.material3.Icon(painterResource(R.drawable.crop), null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Adjust background")
+            }
         }
         IosSettingsGroup(
             title = stringResource(R.string.home_background),

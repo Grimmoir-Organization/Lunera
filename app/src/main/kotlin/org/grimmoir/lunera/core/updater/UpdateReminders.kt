@@ -101,7 +101,7 @@ object UpdateReminders {
         val p = prefs(c)
         val now = System.currentTimeMillis()
         p.edit().putLong("lastSuccess", now).apply()
-        saveUpdateAvailableState(c, release != null)
+        saveUpdateAvailableState(c, release != null, release?.version.orEmpty(), release?.preview == true)
         if (release == null || !ReminderPolicy.eligible(release.version, release.preview,
                 getBetaUpdatesSetting(c), p.getString("snoozed", null), p.getLong("until", 0), now)) {
             clear(c)

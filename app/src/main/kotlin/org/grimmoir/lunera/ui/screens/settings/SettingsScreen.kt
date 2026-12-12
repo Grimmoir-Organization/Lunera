@@ -124,7 +124,7 @@ fun SettingsScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(if (org.grimmoir.lunera.ui.component.hasCustomHomeBackground()) Color.Transparent else IosTheme.colors.systemGroupedBackground)) {
 
         val split = maxWidth >= SplitWidth
-        val trailing: (SettingsLink) -> String? = { if (it == updateLink && updateAvailable) "1" else null }
+        val trailing: (SettingsLink) -> String? = { if (it == updateLink && updateAvailable) "New" else null }
 
         val rootList: @Composable (Boolean) -> Unit = { sidebar ->
             SettingsLazyPage(
