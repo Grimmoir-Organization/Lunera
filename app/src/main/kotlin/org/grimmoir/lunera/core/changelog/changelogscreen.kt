@@ -28,6 +28,10 @@ fun ChangelogScreen(
         Text("Lunera ${BuildConfig.VERSION_NAME}", style = AppTheme.typography.titleLarge)
         Spacer(Modifier.height(16.dp))
         listOf(
+            "Find songs directly in the current list and keep the full queue.",
+            "History now lives in the tab bar. Folders and playlists have editable banners, Focus and Shuffle.",
+            "Export and restore local data from Settings.",
+            "See app time separately from listening time. Choose whether to receive preview releases.",
             "Sleep timer: stop at the deadline or finish the song after it",
             "Create playlists with an editable default name",
             "Updated playlist input dialogs",

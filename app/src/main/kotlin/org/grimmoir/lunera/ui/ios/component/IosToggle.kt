@@ -69,7 +69,7 @@ fun IosToggle(
 
     when (style) {
         IosToggleStyle.Switch -> Row(
-            modifier = modifier.fillMaxWidth().then(toggleModifier),
+            modifier = modifier.then(if (label != null) Modifier.fillMaxWidth() else Modifier).then(toggleModifier),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {

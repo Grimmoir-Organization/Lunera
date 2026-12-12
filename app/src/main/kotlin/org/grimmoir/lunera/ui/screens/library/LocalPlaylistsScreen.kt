@@ -148,26 +148,16 @@ fun LocalCollectionScreen(navController: NavController, id: String, filterKind: 
     if (rename) AlertDialog(onDismissRequest = { rename = false }, title = { Text("Rename playlist") }, text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { playlist?.playlist?.let { db.query { update(it.copy(name = name.trim())) } }; rename = false }) { Text("Save") } }, dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } })
     if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete playlist?") }, text = { Text("Your audio files will stay on this device") }, confirmButton = { TextButton(onClick = { playlist?.playlist?.let { db.query { delete(it) } }; deleting = false; navController.popBackStack() }) { Text("Delete", color = AppTheme.colorScheme.error) } }, dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
     if (adding) LocalSongPicker(existing = songs.map { it.id }.toSet(), onDismiss = { adding = false }, onSelected = { ids -> scope.launch { appendLocalSongs(db, id, ids); adding = false } })
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = maxOf(insets.calculateTopPadding(), 64.dp), bottom = insets.calculateBottomPadding() + 16.dp)) {
-        item {
-            TextButton(onClick = { navController.popBackStack() }) { Text("Back") }
-            Text(title, style = AppTheme.typography.headlineMedium, modifier = Modifier.padding(vertical = 12.dp))
-            Text("${songs.size} songs", color = AppTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = songs.isNotEmpty(), onClick = { connection?.playQueue(ListQueue(title, songs.map { it.toMediaItem() })) }) { Text("Play") }
-                OutlinedButton(enabled = songs.isNotEmpty(), onClick = { connection?.playQueue(ListQueue(title, songs.shuffled().map { it.toMediaItem() })) }) { Text("Shuffle") }
-            }
+    LocalSongsScreen(navController, songs, "${filterKind ?: "playlist"}:$id", title,
+        art = playlist?.playlist?.thumbnailUrl, actions = {
             if (!favourites && !filteredCollection) FlowRow {
                 TextButton(onClick = { adding = true }) { Text("Add songs") }
                 TextButton(onClick = { rename = true }) { Text("Rename") }
                 TextButton(onClick = { deleting = true }) { Text("Delete") }
             }
             if (songs.isEmpty()) Text(if (favourites) "Tap the heart on a song to find it here" else "Add songs to this playlist", modifier = Modifier.padding(vertical = 32.dp))
-        }
-        items(songs, key = { it.id }) { song ->
-            Row(Modifier.fillMaxWidth().clickable { connection?.playQueue(ListQueue(title, songs.map { it.toMediaItem() }, songs.indexOf(song))) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text(song.song.title, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(song.artists.joinToString { it.name }, style = AppTheme.typography.bodySmall, color = AppTheme.colorScheme.onSurfaceVariant) }
-                if (!favourites && !filteredCollection) {
+        }, rowActions = { song, custom ->
+                if (custom && !favourites && !filteredCollection) {
                     val position = maps.indexOfFirst { it.song.id == song.id }
                     IconButton(enabled = position > 0, onClick = {
                         val previous = maps[position - 1].map; val current = maps[position].map
@@ -175,10 +165,7 @@ fun LocalCollectionScreen(navController: NavController, id: String, filterKind: 
                     }) { SymbolIcon(sf("arrow.up"), "Move up") }
                 }
                 if (!filteredCollection) IconButton(onClick = { if (favourites) db.query { update(song.song.localToggleLike()) } else maps.firstOrNull { it.song.id == song.id }?.let { db.query { delete(it.map) } } }) { SymbolIcon(sf(if (favourites) "heart.fill" else "minus.circle"), if (favourites) "Remove from Favourites" else "Remove from playlist") }
-                IconButton(onClick = { menu.show { SongMenu(song, navController = navController, onDismiss = menu::dismiss) } }) { SymbolIcon(sf("ellipsis"), "Song options") }
-            }
-        }
-    }
+        })
 }
 
 @Composable

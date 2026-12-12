@@ -16,7 +16,7 @@ import java.io.File
 
 /** Native gesture crop editor. The original is kept separately so reframing is lossless. */
 @Composable
-fun BackgroundCropDialog(path: String, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
+fun BackgroundCropDialog(path: String, onDismiss: () -> Unit, onSaved: (String) -> Unit, banner: Boolean = false) {
     val context = LocalContext.current
     val colors = AppTheme.colorScheme
     var editorLaunched by rememberSaveable(path) { mutableStateOf(false) }
@@ -39,7 +39,7 @@ fun BackgroundCropDialog(path: String, onDismiss: () -> Unit, onSaved: (String) 
             val dest = FileProvider.getUriForFile(context, authority, output)
             val metrics = context.resources.displayMetrics
             val options = UCrop.Options().apply {
-                setToolbarTitle("Crop background")
+                setToolbarTitle(if (banner) "Frame banner" else "Pinch and drag to frame")
                 setToolbarColor(colors.surface.toArgb())
                 setToolbarWidgetColor(colors.onSurface.toArgb())
                 setRootViewBackgroundColor(colors.surface.toArgb())
@@ -50,10 +50,10 @@ fun BackgroundCropDialog(path: String, onDismiss: () -> Unit, onSaved: (String) 
                 setShowCropGrid(true)
                 setShowCropFrame(true)
                 setAspectRatioOptions(0, com.yalantis.ucrop.model.AspectRatio("Phone", metrics.widthPixels.toFloat(), metrics.heightPixels.toFloat()))
-                setAllowedGestures(1, 2, 1)
-                setHideBottomControls(false)
+                setAllowedGestures(3, 3, 3)
+                setHideBottomControls(true)
             }
-            launcher.launch(UCrop.of(source, dest).withAspectRatio(metrics.widthPixels.toFloat(), metrics.heightPixels.toFloat()).withMaxResultSize(2400, 4000).withOptions(options).getIntent(context).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+            launcher.launch(UCrop.of(source, dest).withAspectRatio(if (banner) 3f else metrics.widthPixels.toFloat(), if (banner) 1f else metrics.heightPixels.toFloat()).withMaxResultSize(2400, 4000).withOptions(options).getIntent(context).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
         }.onFailure { error = "The image editor could not open this file." }
     }
     error?.let { message -> AlertDialog(onDismissRequest = onDismiss, title = { Text("Background") }, text = { Text(message) }, confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } }) }

@@ -423,6 +423,7 @@ internal fun Screens.navSymbol(): String? = when (this) {
     Screens.Home -> "house.fill"
     Screens.Library -> "folder.fill"
     Screens.Playlists -> "music.note.list"
+    Screens.History -> "SFClock"
     Screens.Search -> "magnifyingglass"
     Screens.Songs -> "music.note"
     else -> null

@@ -91,6 +91,9 @@ fun NavGraphBuilder.navigationBuilder(
     sharedComposable("settings/scan_music") { ScanMusicScreen(navController, scrollBehavior) }
     sharedComposable("settings/about") { AboutScreen(navController, scrollBehavior) }
     sharedComposable("settings/help/crash_logs") { CrashLogsSettingsScreen(navController) }
+    sharedComposable("settings/usage") { org.grimmoir.lunera.ui.screens.settings.UsagePage(navController) }
+    sharedComposable("settings/backup") { org.grimmoir.lunera.ui.screens.settings.BackupPage(navController) }
+    sharedComposable("settings/notifications") { org.grimmoir.lunera.ui.screens.settings.NotificationPage(navController) }
     sharedComposable("settings/update") { UpdateSettings(navController, scrollBehavior) }
     sharedComposable("update") { org.grimmoir.lunera.core.updater.UpdateScreen(navController) }
     sharedComposable("settings/changelog") { org.grimmoir.lunera.core.changelog.ChangelogScreen(navController, scrollBehavior) }

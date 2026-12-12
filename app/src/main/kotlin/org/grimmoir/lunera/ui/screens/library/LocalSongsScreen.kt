@@ -5,7 +5,14 @@
 package org.grimmoir.lunera.ui.screens.library
 import org.grimmoir.lunera.ui.ios.compat.Icon
 import com.composables.sfsymbols.SfSymbols
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import org.grimmoir.lunera.db.entities.Song
+import org.grimmoir.lunera.ui.screens.search.*
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.res.painterResource
 import org.grimmoir.lunera.ui.component.LargeScreenTitle
 import org.grimmoir.lunera.ui.component.TopFadeBlur
@@ -91,6 +98,14 @@ import org.grimmoir.lunera.utils.rememberPreference
 @Composable
 fun LocalSongsScreen(
     navController: NavController,
+    source: List<Song>? = null,
+    collectionKey: String = "",
+    title: String = stringResource(R.string.lunera_all_songs),
+    art: String? = null,
+    focusOnOpen: Boolean = false,
+    openFind: Boolean = false,
+    actions: @Composable () -> Unit = {},
+    rowActions: @Composable (Song, Boolean) -> Unit = { _, _ -> },
     viewModel: LocalMusicViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -105,15 +120,32 @@ fun LocalSongsScreen(
 
     // Shares the keys the local Home rows use, so changing the sort in one place is not
     // contradicted by the other.
-    val (sortType, onSortTypeChange) = rememberEnumPreference(LocalSongSortTypeKey, SongSortType.NAME)
-    val (sortDescending, onSortDescendingChange) = rememberPreference(LocalSongSortDescendingKey, false)
-
-    val showHistoryButton by rememberPreference(ShowHistoryButtonKey, true)
-    val sortedSongs by viewModel.allSongs.collectAsStateWithLifecycle()
+    val detail = source != null
+    val (order, setOrder) = rememberEnumPreference(LocalSongSortTypeKey, SongSortType.NAME)
+    val (reverse, setReverse) = rememberPreference(LocalSongSortDescendingKey, false)
+    val (localOrder, setLocalOrder) = rememberPreference(androidx.datastore.preferences.core.stringPreferencesKey("collection.order.$collectionKey"), "")
+    val (localReverse, setLocalReverse) = rememberPreference(androidx.datastore.preferences.core.booleanPreferencesKey("collection.reverse.$collectionKey"), false)
+    val sortType = if (detail) SongSortType.entries.find { it.name == localOrder } ?: SongSortType.NAME else order
+    val sortDescending = if (detail) localReverse else reverse
+    val custom = detail && localOrder.isEmpty() && !collectionKey.startsWith("folder:")
+    val sortedSongs by if (source == null) viewModel.allSongs.collectAsStateWithLifecycle() else
+        produceState(source, source, localOrder, localReverse) {
+            value = withContext(Dispatchers.Default) {
+                val sorted = when {
+                    custom -> source
+                    sortType == SongSortType.ARTIST -> source.sortedBy { it.artists.firstOrNull()?.name.orEmpty().lowercase() }
+                    sortType == SongSortType.CREATE_DATE -> source.sortedBy { it.song.dateModified }
+                    sortType == SongSortType.PLAY_TIME -> source.sortedBy { it.song.totalPlayTime }
+                    else -> source.sortedBy { it.title.lowercase() }
+                }
+                if (!custom && localReverse) sorted.asReversed() else sorted
+            }
+        }
     val lastPlayed by viewModel.lastPlayed.collectAsStateWithLifecycle()
     val audioPermission = org.grimmoir.lunera.ui.component.rememberLocalAudioPermission { LuneraLibraryMonitor.request() }
     val visibleSongs = if (audioPermission.granted) sortedSongs else emptyList()
-    val sectionIndexMap = remember(sortedSongs, sortType) {
+    val sectionIndexMap = remember(sortedSongs, sortType, custom) {
+        if (custom) null else
         when (sortType) {
             SongSortType.NAME -> buildAlphabetSectionIndex(sortedSongs) { it.title }
             SongSortType.ARTIST -> buildAlphabetSectionIndex(sortedSongs) { song ->
@@ -134,7 +166,7 @@ fun LocalSongsScreen(
     val target = remember(songIds, mediaMetadata?.id, lastPlayed) { SongFocusPosition.find(songIds, mediaMetadata?.id, lastPlayed) }
     val hiddenFolder = remember(target, folders, mediaMetadata?.id, lastPlayed) {
         val id = mediaMetadata?.id ?: lastPlayed
-        if (target == null && id != null) folders.firstOrNull { id in it.songIds } else null
+        if (!detail && target == null && id != null) folders.firstOrNull { id in it.songIds } else null
     }
     val highlightColor = AppTheme.colorScheme.primary
 
@@ -149,43 +181,76 @@ fun LocalSongsScreen(
     val currentSongs by androidx.compose.runtime.rememberUpdatedState(sortedSongs)
 
     // This tab has no page behind it in local mode, so it paints its own light or dark background.
+    var finding by remember { mutableStateOf(openFind) }
+    var query by remember { mutableStateOf("") }
+    var match by remember(query, visibleSongs) { mutableIntStateOf(0) }
+    val matches by produceState(emptyList<Int>(), query, visibleSongs) {
+        value = emptyList()
+        val terms = localSongSearchTerms(query)
+        if (terms.isNotEmpty()) {
+            delay(120)
+            value = withContext(Dispatchers.Default) {
+                visibleSongs.indices.filter { i ->
+                    val track = visibleSongs[i]
+                    matchesLocalSongSearch(terms, track.title, track.artists.map { it.name }, track.song.albumName)
+                }
+            }
+        }
+    }
+    val hit = matches.getOrNull(match)?.takeIf { query.isNotBlank() && it in visibleSongs.indices }
+    var opening by remember { mutableStateOf(focusOnOpen) }
+    LaunchedEffect(hit, query, target, opening) {
+        val row = hit?.plus(1) ?: (if (opening) target?.rowIndex else null) ?: return@LaunchedEffect
+        lazyListState.scrollToItem(row, -lazyListState.layoutInfo.viewportEndOffset / 3)
+        if (opening) {
+            focusedId = target?.songId
+            pulse.snapTo(1f)
+            delay(550)
+            pulse.animateTo(0f)
+            focusedId = null
+            opening = false
+        }
+    }
+    val requester = remember { FocusRequester() }
+    fun closeSearch() { finding = false; query = "" }
+    androidx.activity.compose.BackHandler(finding) { closeSearch() }
+    val top = maxOf(pageInsets.calculateTopPadding(), if (detail) 60.dp else if (sideInset > 0.dp) 96.dp else 116.dp)
     Box(modifier = Modifier.fillMaxSize().background(if (org.grimmoir.lunera.ui.component.hasCustomHomeBackground()) androidx.compose.ui.graphics.Color.Transparent else AppTheme.colorScheme.background)) {
         LazyColumn(
             state = lazyListState,
             modifier = Modifier.fillMaxSize().hazeSource(hazeState),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = sideInset,
-                top = maxOf(pageInsets.calculateTopPadding(), if (sideInset > 0.dp) 96.dp else 116.dp),
+                top = top + if (finding) 68.dp else 0.dp,
                 end = pageInsets.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
-                bottom = pageInsets.calculateBottomPadding(),
+                bottom = pageInsets.calculateBottomPadding() + 104.dp,
             ),
         ) {
             item(key = "header", contentType = "header") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = AppleTokens.Gutter),
-                ) {
-                    Text(
-                        text = pluralStringResource(R.plurals.n_song, visibleSongs.size, visibleSongs.size),
-                        style = AppTheme.typography.titleSmall,
-                        color = AppTheme.colorScheme.secondary,
-                    )
-
-                    Spacer(Modifier.weight(1f))
-                    if (showHistoryButton) {
-                        val historyLabel = stringResource(R.string.history)
-                        IconButton(onClick = { navController.navigate("history") { launchSingleTop = true } }) {
-                            SymbolIcon(symbol = sf("SFClock"), contentDescription = historyLabel)
-                        }
+                Column(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter)) {
+                    if (detail) {
+                        CollectionBanner(collectionKey, title, visibleSongs.size, art) { navController.navigateUp() }
+                        actions()
                     }
-                    Text("Sort by", style = AppTheme.typography.labelMedium)
-                    SortPopupButton(
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!detail) Text(pluralStringResource(R.plurals.n_song, visibleSongs.size, visibleSongs.size), maxLines = 1, modifier = Modifier.weight(1f), style = AppTheme.typography.titleSmall)
+                        androidx.compose.material3.TextButton(enabled = visibleSongs.isNotEmpty(), onClick = {
+                            playerConnection.playQueue(ListQueue(title, visibleSongs.map { it.toMediaItem() }))
+                        }) { Text("Play") }
+                        if (detail) Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { finding = true }) { SymbolIcon(sf("magnifyingglass"), "Find song") }
+                        if (detail && !custom && !collectionKey.startsWith("folder:")) androidx.compose.material3.TextButton(onClick = { setLocalOrder("") }) { Text("Reset") }
+                        else Text("Sort by", style = AppTheme.typography.labelMedium)
+                        SortPopupButton(
                         options = LocalSongSortOptions,
                         selected = sortType,
                         descending = sortDescending,
-                        onSelectedChange = onSortTypeChange,
-                        onDescendingChange = onSortDescendingChange,
+                        onSelectedChange = { if (detail) setLocalOrder(it.name) else setOrder(it) },
+                        onDescendingChange = {
+                            if (detail) { setLocalReverse(it); setLocalOrder(sortType.name) } else setReverse(it)
+                        },
                     )
+                    }
                 }
             }
 
@@ -203,11 +268,11 @@ fun LocalSongsScreen(
                         onAllow = audioPermission.request,
                     )
                 }
-            } else if (songs.isEmpty() && !isScanning) {
+            } else if (!detail && songs.isEmpty() && !isScanning) {
                 item(key = "empty", contentType = "local_access") {
                     org.grimmoir.lunera.ui.component.LocalMusicEmptyState(onScan = { navController.navigate("settings/player/local_folders") })
                 }
-            } else if (songs.isEmpty()) {
+            } else if (!detail && songs.isEmpty()) {
                 item(key = "empty", contentType = "header") {
                     Text(
                         text = stringResource(
@@ -223,7 +288,7 @@ fun LocalSongsScreen(
                 }
             }
 
-            if (songs.isNotEmpty() && visibleSongs.isEmpty() && audioPermission.granted) {
+            if (!detail && songs.isNotEmpty() && visibleSongs.isEmpty() && audioPermission.granted) {
                 item("filter_empty") {
                     androidx.compose.material3.TextButton(
                         onClick = { navController.navigate("settings/player/all_songs_folders") },
@@ -243,9 +308,12 @@ fun LocalSongsScreen(
                     isPlaying = isPlaying,
                     // On-device files carry neither a like state nor a download state.
                     showLikedIcon = false,
+                    subtitleColor = AppTheme.colorScheme.onSurface.copy(alpha = .82f),
                     showDownloadIcon = false,
                     shape = listItemShape(index, sortedSongs.size),
                     trailingContent = {
+                        Row {
+                        rowActions(song, custom)
                         IconButton(
                             onClick = {
                                 menuState.show(opaqueSurface = true) {
@@ -257,13 +325,15 @@ fun LocalSongsScreen(
                                 }
                             },
                         ) {
-                            SymbolIcon(bounceOnEnter = true, symbol = sf("ellipsis"), contentDescription = null)
+                            SymbolIcon(bounceOnEnter = true, symbol = sf("ellipsis"), contentDescription = "Song options")
+                        }
                         }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
                         .drawWithContent {
                             drawContent()
+                            if (hit == index) drawRoundRect(highlightColor.copy(alpha = .32f), cornerRadius = CornerRadius(14.dp.toPx()))
                             if (focusedId == song.id) drawRoundRect(highlightColor.copy(alpha = 0.28f * pulse.value), cornerRadius = CornerRadius(14.dp.toPx()))
                         }
                         .bounceClick {
@@ -277,7 +347,7 @@ fun LocalSongsScreen(
                                 if (start < 0) return@bounceClick
                                 playerConnection.playQueue(
                                     ListQueue(
-                                        title = context.getString(R.string.songs),
+                                        title = title,
                                         items = ordered.map { it.toMediaItem() },
                                         startIndex = start,
                                     ),
@@ -288,6 +358,19 @@ fun LocalSongsScreen(
             }
         }
 
+        if (finding) {
+            LaunchedEffect(Unit) { requester.requestFocus() }
+            Row(Modifier.padding(start = sideInset + 12.dp, top = top, end = 12.dp)
+                .fillMaxWidth().background(AppTheme.colorScheme.surface, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
+                verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.TextField(query, { query = it }, singleLine = true,
+                    placeholder = { Text("Find song") }, modifier = Modifier.weight(1f).focusRequester(requester))
+                Text(if (matches.isEmpty()) "0" else "${match+1}/${matches.size}")
+                IconButton(enabled = matches.isNotEmpty(), onClick = { match = (match + matches.size - 1) % matches.size }) { SymbolIcon(sf("chevron.up"), "Previous match") }
+                IconButton(enabled = matches.isNotEmpty(), onClick = { match = (match + 1) % matches.size }) { SymbolIcon(sf("chevron.down"), "Next match") }
+                IconButton(onClick = { closeSearch() }) { SymbolIcon(sf("xmark"), "Close search") }
+            }
+        }
         ListScrollRail(
             lazyListState = lazyListState,
             itemCount = visibleSongs.size,
@@ -301,7 +384,7 @@ fun LocalSongsScreen(
             onClick = {
                 playerConnection.playQueue(
                     ListQueue(
-                        title = context.getString(R.string.songs),
+                        title = title,
                         items = sortedSongs.shuffled().map { it.toMediaItem() },
                     ),
                 )

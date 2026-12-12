@@ -143,7 +143,7 @@ fun UpdateScreen(navController: NavHostController) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     val currentVersion = BuildConfig.VERSION_NAME
-    val autoUpdateCheckEnabled = getAutoUpdateCheckSetting(context)
+
 
     LaunchedEffect(Unit) {
         DownloadNotificationManager.initialize(context)
@@ -152,9 +152,9 @@ fun UpdateScreen(navController: NavHostController) {
     // Observe WorkManager for download progress
     LaunchedEffect(Unit) {
         WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWorkLiveData("update_download")
-            .observeForever { workInfos ->
-                val workInfo = workInfos?.firstOrNull() ?: return@observeForever
+            .getWorkInfosForUniqueWorkFlow("update_download")
+            .collect { workInfos ->
+                val workInfo = workInfos.firstOrNull() ?: return@collect
 
                 when (workInfo.state) {
                     WorkInfo.State.RUNNING -> {
@@ -163,7 +163,7 @@ fun UpdateScreen(navController: NavHostController) {
                     }
                     WorkInfo.State.SUCCEEDED -> {
                         isDownloading = false
-                        isDownloadComplete = true
+                        isDownloadComplete = workInfo.outputData.getString("installed") == BuildConfig.VERSION_NAME
                         val filePath = workInfo.outputData.getString("file_path")
                         if (filePath != null) {
                             downloadedFile = File(filePath)
@@ -224,9 +224,7 @@ fun UpdateScreen(navController: NavHostController) {
     }
 
     LaunchedEffect(Unit) {
-        if (autoUpdateCheckEnabled) {
-            triggerUpdateCheck()
-        }
+        triggerUpdateCheck()
     }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -306,9 +304,13 @@ fun UpdateScreen(navController: NavHostController) {
                                     enabled = !isDownloading
                                 )
                                 AnimatedActionButton(
-                                    text = if (isDownloading) "${(downloadProgress * 100).toInt()}%" else if (isDownloadComplete) stringResource(R.string.install) else stringResource(R.string.update_available),
+                                    text = if (isDownloading) "Cancel · ${(downloadProgress * 100).toInt()}%" else if (isDownloadComplete) stringResource(R.string.install) else stringResource(R.string.update_available),
                                     onClick = {
-                                        if (isDownloadComplete) {
+                                        if (isDownloading) {
+                                            WorkManager.getInstance(context).cancelUniqueWork("update_download")
+                                            isDownloading = false
+                                            downloadProgress = 0f
+                                        } else if (isDownloadComplete) {
                                             val file = downloadedFile
                                             if (file == null || !file.exists()) {
                                                 isDownloadComplete = false
@@ -345,7 +347,7 @@ fun UpdateScreen(navController: NavHostController) {
                                         }
                                     },
                                     modifier = Modifier.weight(1f),
-                                    enabled = !isDownloading || isDownloadComplete
+                                    enabled = true
                                 )
                             }
                         }
@@ -619,7 +621,7 @@ private fun formatGitHubDate(githubDate: String): String = try {
 }
 
 fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
-    val latestVersionClean = latestVersion.removePrefix("b").removePrefix("v")
+    val latestVersionClean = latestVersion.removePrefix("Create-").substringBefore("-").removePrefix("b").removePrefix("v")
     val currentVersionClean = currentVersion.removePrefix("b").removePrefix("v")
 
     val latestParts = latestVersionClean.split(".").map { it.toIntOrNull() ?: 0 }
@@ -644,24 +646,6 @@ fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
     return false
 }
 
-// Returns the nightly artifact size for display, or empty when unavailable.
-private fun fetchNightlyArtifactSize(runId: Long): String = try {
-    val artifactsUrl =
-        URL("https://api.github.com/repos/Grimmoir-Organization/Lunera/actions/runs/$runId/artifacts")
-    val artifacts = JSONObject(artifactsUrl.openStream().bufferedReader().use { it.readText() })
-        .optJSONArray("artifacts")
-    val bytes = artifacts?.let { artifactArray ->
-        (0 until artifactArray.length())
-            .map { artifactArray.getJSONObject(it) }
-            .firstOrNull { it.optString("name") == "lunera-gms-nightly" }
-            ?.optLong("size_in_bytes")
-    } ?: 0L
-    if (bytes > 0) String.format("%.1f", bytes / (1024.0 * 1024.0)) else ""
-} catch (e: Exception) {
-    Timber.tag("UpdateCheck").e(e, "Error fetching nightly artifact size: ${e.message}")
-    ""
-}
-
 // Finds the newest release eligible for the user's update preference.
 suspend fun checkForUpdate(
     context: Context,
@@ -676,60 +660,15 @@ suspend fun checkForUpdate(
             val releases = JSONArray(json)
 
             val currentVersion = BuildConfig.VERSION_NAME
-            val betaEnabled = false
-
-            var isNightlyUpdate = false
-            var nightlyRunObject: JSONObject? = null
-
-            if (betaEnabled) {
-                try {
-                    val nightlyUrl = URL("https://api.github.com/repos/Grimmoir-Organization/Lunera/actions/workflows/nightly.yml/runs?status=success&per_page=1")
-                    val nightlyJson = nightlyUrl.openStream().bufferedReader().use { it.readText() }
-                    val nightlyData = JSONObject(nightlyJson)
-                    val runs = nightlyData.optJSONArray("workflow_runs")
-                    if (runs != null && runs.length() > 0) {
-                        val firstRun = runs.getJSONObject(0)
-                        val runNumber = firstRun.getInt("run_number")
-
-                        // Stable and local builds embed 0 and are never offered nightlies.
-                        if (BuildConfig.NIGHTLY_RUN > 0 && runNumber > BuildConfig.NIGHTLY_RUN) {
-                            isNightlyUpdate = true
-                            nightlyRunObject = firstRun
-                        }
-                    }
-                } catch (e: Exception) {
-                    Timber.tag("UpdateCheck").e(e, "Error checking nightly updates: ${e.message}")
-                }
-            }
-
-            if (isNightlyUpdate && nightlyRunObject != null) {
-                val runNumber = nightlyRunObject.getInt("run_number")
-                val runUpdatedAt = nightlyRunObject.getString("updated_at")
-                val displayTag = "nightly-r$runNumber"
-
-                val changelogList = mutableListOf<ChangelogSection>()
-                val headCommit = nightlyRunObject.optJSONObject("head_commit")
-                val commitMessage = headCommit?.optString("message") ?: "New features and bug fixes"
-                // Use only the commit subject as the nightly changelog entry.
-                val subjectLine = commitMessage.lineSequence().firstOrNull { it.isNotBlank() } ?: commitMessage
-                changelogList.add(ChangelogSection(context.getString(R.string.changelog), listOf(subjectLine)))
-
-                val formattedReleaseDate = formatGitHubDate(runUpdatedAt)
-                val apkDownloadUrl = "https://nightly.link/Grimmoir-Organization/Lunera/workflows/nightly.yml/main/lunera-gms-nightly.zip"
-                val apkSize = fetchNightlyArtifactSize(nightlyRunObject.getLong("id"))
-
-                withContext(Dispatchers.Main) {
-                    onSuccess(displayTag, true, changelogList, apkSize, formattedReleaseDate, "Bleeding-edge nightly build from main branch.", null, apkDownloadUrl)
-                }
-                return@withContext
-            }
+            val betaEnabled = getBetaUpdatesSetting(context)
 
             var bestStableRelease: JSONObject? = null
             var bestOverallRelease: JSONObject? = null
 
             for (i in 0 until releases.length()) {
                 val release = releases.getJSONObject(i)
-                val tagName = release.getString("tag_name")
+                if (release.optBoolean("draft")) continue
+                val tagName = release.getString("tag_name").removePrefix("Create-")
                 // Pre-releases (nightly) only reach users who opted into beta updates.
                 val isBeta = tagName.startsWith("b") || release.optBoolean("prerelease", false)
 
@@ -754,12 +693,12 @@ suspend fun checkForUpdate(
 
                     // Load the structured changelog asset when available.
                     val changelogList = mutableListOf<ChangelogSection>()
-                    var description: String? = null
+                    var description: String? = targetRelease.optString("body").take(6000)
                     var imageUrl: String? = null
                     try {
                         val changelogUrl =
                             URL("https://github.com/Grimmoir-Organization/Lunera/releases/download/$tagWithPrefix/changelog.json")
-                        val changelogJson = changelogUrl.openStream().bufferedReader().use { it.readText() }
+                        val changelogJson = changelogUrl.openConnection().apply { connectTimeout = 8000; readTimeout = 8000 }.getInputStream().bufferedReader().use { it.readText() }
                         val changelogData = JSONObject(changelogJson)
 
                         description = changelogData.optString("description").takeIf { it.isNotEmpty() }

@@ -108,7 +108,7 @@ fun SongListItem(
             titleFontWeight = if (albumIndex != null) FontWeight.Medium else FontWeight.SemiBold,
             titleLetterSpacing = (-0.23).sp,
             subtitle = if (!showSubtitle) null else queueDetailsLine(
-                song.artists.joinToString { it.name },
+                song.artists.joinToString { it.name }.replace("<unknown>", "Unknown artist", ignoreCase = true),
                 makeTimeString(song.song.duration * 1000L),
                 subtitleColor,
             ),
@@ -207,7 +207,7 @@ fun SongGridItem(
     subtitle = {
         Text(
             text = joinByBullet(
-                song.artists.joinToString { it.name },
+                song.artists.joinToString { it.name }.replace("<unknown>", "Unknown artist", ignoreCase = true),
                 makeTimeString(song.song.duration * 1000L).takeIf { showDuration },
             ),
             style = AppTheme.typography.bodySmall,

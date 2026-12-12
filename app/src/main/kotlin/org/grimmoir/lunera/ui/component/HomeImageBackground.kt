@@ -98,7 +98,8 @@ fun BoxScope.HomeImageBackground(
     val (enabled) = rememberPreference(HomeBackgroundEnabledKey, false)
     val (path) = rememberPreference(HomeBackgroundPathKey, "")
     val (blur) = rememberPreference(HomeBackgroundBlurKey, 48f)
-    val (dim) = rememberPreference(HomeBackgroundDimKey, 0.4f)
+    val (userDim) = rememberPreference(HomeBackgroundDimKey, 0.4f)
+    val dim = .56f + .44f * userDim.coerceIn(0f, 1f)
     val (animate) = rememberPreference(HomeBackgroundAnimateKey, false)
     val (isVideo) = rememberPreference(HomeBackgroundIsVideoKey, false)
     if (!enabled || path.isEmpty()) {

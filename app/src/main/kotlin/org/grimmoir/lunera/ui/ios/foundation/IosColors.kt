@@ -95,7 +95,7 @@ fun lightIosColors(accent: Color = Color(0xFF007AFF)): IosColors = IosColors(
     systemGray5 = Color(0xFFE5E5EA),
     systemGray6 = Color(0xFFF2F2F7),
     label = Color(0xFF000000),
-    secondaryLabel = Color(0x993C3C43),
+    secondaryLabel = Color(0xDB292932),
     tertiaryLabel = Color(0x4D3C3C43),
     quaternaryLabel = Color(0x2E3C3C43),
     placeholderText = Color(0x4D3C3C43),
@@ -136,7 +136,7 @@ fun darkIosColors(accent: Color = Color(0xFF0A84FF)): IosColors = IosColors(
     systemGray6 = Color(0xFF1C1C1E),
     label = Color(0xFFFFFFFF),
     // Keep dark secondary labels at 70% opacity for readability.
-    secondaryLabel = Color(0xB3EBEBF5),
+    secondaryLabel = Color(0xE6F5F5FF),
     tertiaryLabel = Color(0x4DEBEBF5),
     quaternaryLabel = Color(0x2EEBEBF5),
     placeholderText = Color(0x4DEBEBF5),

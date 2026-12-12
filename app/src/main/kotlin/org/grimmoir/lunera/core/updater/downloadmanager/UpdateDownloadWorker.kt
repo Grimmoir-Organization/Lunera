@@ -50,14 +50,15 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
                 downloadDir.mkdirs()
             }
 
-            val isZip = apkUrl.contains("nightly.link") || apkUrl.endsWith(".zip")
-            val downloadFile = if (isZip) File(downloadDir, "lunera_temp.zip") else File(downloadDir, "lunera.apk")
+            require(apkUrl.startsWith("https://github.com/Grimmoir-Organization/Lunera/releases/download/") && apkUrl.endsWith(".apk"))
+            val downloadFile = File(downloadDir, "$id.part.apk")
 
             connection.inputStream.use { inputStream ->
                 FileOutputStream(downloadFile).use { outputStream ->
                     val buffer = ByteArray(8192)
                     var bytesRead: Int
                     var totalBytesRead: Long = 0
+                    var reported = -1
 
                     while (inputStream.read(buffer).also { bytesRead = it } != -1) {
                         if (isStopped) {
@@ -72,6 +73,8 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
 
                         if (fileLength > 0) {
                             val progress = (totalBytesRead.toFloat() / fileLength.toFloat() * 100).toInt()
+                            if (progress == reported) continue
+                            reported = progress
                             DownloadNotificationManager.updateDownloadProgress(progress, version)
                             setProgress(workDataOf("progress" to progress.toFloat() / 100f))
                         }
@@ -81,52 +84,25 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             }
             connection.disconnect()
 
-            val finalFile = if (isZip) {
-                val targetApkFile = File(downloadDir, "lunera.apk")
-                var extracted = false
-                try {
-                    ZipInputStream(downloadFile.inputStream()).use { zis ->
-                        var entry = zis.nextEntry
-                        while (entry != null) {
-                            val name = entry.name
-                            // Zip-slip guard: only a top-level .apk, no traversal.
-                            if (!entry.isDirectory && name.endsWith(".apk") && !name.contains("/") && !name.contains("\\") && !name.contains("..")) {
-                                FileOutputStream(targetApkFile).use { fos ->
-                                    zis.copyTo(fos)
-                                }
-                                extracted = true
-                                break
-                            }
-                            entry = zis.nextEntry
-                        }
-                    }
-                } catch (e: Exception) {
-                    if (downloadFile.exists()) downloadFile.delete()
-                    DownloadNotificationManager.showDownloadFailed(
-                        version,
-                        e.message ?: "Failed to extract zip file"
-                    )
-                    return@withContext Result.failure()
-                } finally {
-                    if (downloadFile.exists()) {
-                        downloadFile.delete()
-                    }
-                }
-                if (!extracted) {
-                    DownloadNotificationManager.showDownloadFailed(
-                        version,
-                        "Could not find APK in zip"
-                    )
-                    return@withContext Result.failure()
-                }
-                targetApkFile
-            } else {
-                downloadFile
+            @Suppress("DEPRECATION")
+            val valid = runCatching {
+                val pm = context.packageManager
+                val flags = android.content.pm.PackageManager.GET_SIGNATURES
+                val installed = pm.getPackageInfo(context.packageName, flags)
+                val incoming = requireNotNull(pm.getPackageArchiveInfo(downloadFile.path, flags))
+                val signers = requireNotNull(installed.signatures)
+                incoming.packageName == installed.packageName && incoming.versionCode > installed.versionCode &&
+                    signers.isNotEmpty() && signers.toSet() == incoming.signatures?.toSet()
+            }.getOrDefault(false)
+            if (!valid) {
+                downloadFile.delete()
+                error("Build or signature mismatch. Download rejected.")
             }
-
+            val finalFile = File(downloadDir, "lunera.apk")
+            check(downloadFile.renameTo(finalFile))
             DownloadNotificationManager.showDownloadComplete(version, finalFile.absolutePath)
 
-            Result.success(workDataOf("file_path" to finalFile.absolutePath))
+            Result.success(workDataOf("file_path" to finalFile.absolutePath, "installed" to org.grimmoir.lunera.BuildConfig.VERSION_NAME))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -135,6 +111,8 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
                 e.message ?: context.getString(R.string.download_failed)
             )
             Result.failure()
+        } finally {
+            File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "lunera_updates/$id.part.apk").delete()
         }
     }
 }

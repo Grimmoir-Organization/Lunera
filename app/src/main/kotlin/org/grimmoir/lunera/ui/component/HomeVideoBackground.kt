@@ -56,6 +56,7 @@ fun BoxScope.HomeVideoBackground(
     withGradient: Boolean = false,
 ) {
     val context = LocalContext.current
+    var videoAspect by remember(path) { mutableStateOf(0f) }
     var isReady by remember(path) { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -90,6 +91,9 @@ fun BoxScope.HomeVideoBackground(
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                videoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height.coerceAtLeast(1)
+            }
             override fun onRenderedFirstFrame() {
                 isReady = true
             }
@@ -131,8 +135,10 @@ fun BoxScope.HomeVideoBackground(
             .graphicsLayer {
                 this.alpha = alpha
                 val overscan = if (blur > 0f) 1.12f else 1f
-                scaleX = overscan
-                scaleY = overscan
+                val viewAspect = size.width / size.height.coerceAtLeast(1f)
+                val ratio = if (videoAspect > 0f && viewAspect > 0f) videoAspect / viewAspect else 1f
+                scaleX = overscan * maxOf(1f, ratio)
+                scaleY = overscan * maxOf(1f, 1f / ratio)
             }
             .blur(blur.dp),
     )

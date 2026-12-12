@@ -85,7 +85,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        org.grimmoir.lunera.ui.screens.settings.UsageClock.start()
         org.grimmoir.lunera.utils.LuneraLibraryMonitor.request()
+    }
+
+    override fun onPause() {
+        org.grimmoir.lunera.ui.screens.settings.UsageClock.flush(this, stop = true)
+        super.onPause()
     }
 
     override fun onStart() {

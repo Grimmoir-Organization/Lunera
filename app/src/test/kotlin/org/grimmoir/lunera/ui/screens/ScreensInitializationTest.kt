@@ -7,7 +7,7 @@ class ScreensInitializationTest {
     @Test
     fun eachDestinationCanInitializeFirstInAFreshClassLoader() {
         val parent = javaClass.classLoader!!
-        for ((destination, route) in listOf("Home" to "home", "Playlists" to "playlists", "Library" to "library", "Songs" to "songs", "Search" to "search_input", "Settings" to "settings")) {
+        for ((destination, route) in listOf("Home" to "home", "Playlists" to "playlists", "Library" to "library", "Songs" to "songs", "Search" to "search_input", "History" to "history", "Settings" to "settings")) {
             val isolated = object : ClassLoader(parent) {
                 override fun loadClass(name: String, resolve: Boolean): Class<*> {
                     if (!name.startsWith("org.grimmoir.lunera.ui.screens.Screens")) return super.loadClass(name, resolve)
@@ -28,8 +28,8 @@ class ScreensInitializationTest {
             val base = Class.forName(baseName, true, isolated)
             val companion = base.getField("Companion").get(null)
             val mainScreens = companion.javaClass.getMethod("getMainScreens").invoke(companion) as List<*>
-            assertEquals(listOf("songs", "playlists", "library", "search_input"), mainScreens.map { base.getMethod("getRoute").invoke(it) })
-            assertEquals(setOf("songs", "playlists", "library", "search_input"), companion.javaClass.getMethod("getMainRoutes").invoke(companion))
+            assertEquals(listOf("songs", "playlists", "library", "history"), mainScreens.map { base.getMethod("getRoute").invoke(it) })
+            assertEquals(setOf("songs", "playlists", "library", "history"), companion.javaClass.getMethod("getMainRoutes").invoke(companion))
         }
     }
 
@@ -39,15 +39,15 @@ class ScreensInitializationTest {
         // Eager companion collections capture Home.INSTANCE before assignment.
         assertEquals("home", Screens.Home.route)
         assertEquals(
-            listOf("songs", "playlists", "library", "search_input"),
+            listOf("songs", "playlists", "library", "history"),
             Screens.MainScreens.map { it.route },
         )
         assertEquals(
-            setOf("songs", "playlists", "library", "search_input"),
+            setOf("songs", "playlists", "library", "history"),
             Screens.MainRoutes,
         )
         assertEquals(
-            listOf("songs", "playlists", "library", "search_input"),
+            listOf("songs", "playlists", "library", "history"),
             Screens.mainScreens(localOnly = true).map { it.route },
         )
     }

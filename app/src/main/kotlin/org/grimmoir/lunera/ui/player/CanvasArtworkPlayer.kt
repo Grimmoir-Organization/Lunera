@@ -81,6 +81,7 @@ fun CanvasArtworkPlayer(
     }
     val shouldPlay = isPlaying && inForeground
     var currentUrl by remember(initial) { mutableStateOf(initial) }
+    var aspect by remember(initial) { mutableStateOf(0f) }
     var isVideoReady by remember(initial) { mutableStateOf(false) }
     val currentOnExhausted by rememberUpdatedState(onExhausted)
     val currentOnReady by rememberUpdatedState(onReady)
@@ -137,6 +138,9 @@ fun CanvasArtworkPlayer(
                     }
                 }
 
+                override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
+                    aspect = size.width * size.pixelWidthHeightRatio / size.height.coerceAtLeast(1)
+                }
                 override fun onRenderedFirstFrame() {
                     isVideoReady = true
                     currentOnReady()
@@ -186,7 +190,7 @@ fun CanvasArtworkPlayer(
         factory = { viewContext ->
             AspectRatioFrameLayout(viewContext).apply {
                 layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
 
                 val textureView = TextureView(viewContext).apply {
                     layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
@@ -197,7 +201,7 @@ fun CanvasArtworkPlayer(
             }
         },
         update = { view ->
-            // AspectRatioFrameLayout handles itself, no specific update needed here
+            view.setAspectRatio(aspect)
         },
         modifier = modifier.graphicsLayer { this.alpha = alpha },
     )

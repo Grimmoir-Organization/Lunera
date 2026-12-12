@@ -263,12 +263,12 @@ fun HomeBackgroundControls() {
             modifier = Modifier
                 .padding(vertical = 12.dp)
                 .align(Alignment.CenterHorizontally)
-                .then(if (path.isEmpty()) Modifier.fillMaxWidth().height(160.dp) else Modifier.height(260.dp).aspectRatio(context.resources.displayMetrics.let { it.widthPixels.toFloat() / it.heightPixels.coerceAtLeast(1) }))
+                .then(if (path.isEmpty()) Modifier.fillMaxWidth().height(72.dp) else Modifier.height(200.dp).aspectRatio(context.resources.displayMetrics.let { it.widthPixels.toFloat() / it.heightPixels.coerceAtLeast(1) }))
                 .clip(RoundedCornerShape(20.dp))
                 .background(AppTheme.colorScheme.surfaceContainerHighest),
         ) {
             if (path.isNotEmpty() && isVideo) {
-                HomeVideoBackground(path = path, blur = blur, dim = dim)
+                HomeVideoBackground(path = path, blur = blur, dim = .56f + .44f * dim.coerceIn(0f, 1f))
             } else if (path.isNotEmpty()) {
                 // This preview uses a live blur; HomeImageBackground uses a cached blur.
                 val previewRequest = remember(path) {
@@ -288,7 +288,7 @@ fun HomeBackgroundControls() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(AppTheme.colorScheme.surface.copy(alpha = dim)),
+                        .background(AppTheme.colorScheme.surface.copy(alpha = .56f + .44f * dim.coerceIn(0f, 1f))),
                 )
             } else {
                 Text(
@@ -319,7 +319,7 @@ fun HomeBackgroundControls() {
                 ),
                 IosSettingsItem(
                     icon = painterResource(R.drawable.image),
-                    title = { Text(stringResource(R.string.home_background_image)) },
+                    title = { Text("Choose photo or video") },
                     description = {
                         Text(
                             when {

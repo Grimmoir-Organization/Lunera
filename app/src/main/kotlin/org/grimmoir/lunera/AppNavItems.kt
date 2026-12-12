@@ -25,6 +25,6 @@ class AppNavItems(
 
 @Composable
 fun rememberAppNavItems(): AppNavItems {
-    val items = remember { listOf(Screens.Songs, Screens.Playlists, Screens.Library, Screens.Search) }
+    val items = remember { listOf(Screens.Songs, Screens.Playlists, Screens.Library, Screens.History) }
     return remember(items) { AppNavItems(true, items, items) }
 }

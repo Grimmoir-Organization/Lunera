@@ -1067,7 +1067,7 @@ private fun GlassLivePreview(
         ?: homeBackgroundPath.takeIf { homeBackgroundEnabled && it.isNotEmpty() }?.let { File(it) }
 
     // The real bar's tabs, minus search — that one is the standalone circle beside it.
-    val previewTabs = remember { Screens.MainScreens.filter { it != Screens.Search }.take(4) }
+    val previewTabs = remember { Screens.MainScreens.take(3) }
     val imageScroll = rememberScrollState()
 
     Box(
@@ -1184,7 +1184,7 @@ private fun GlassLivePreview(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(Screens.Search.icon(appleMusicUi)),
+                        painter = painterResource(Screens.History.icon(appleMusicUi)),
                         contentDescription = null,
                         tint = config.textColor,
                         modifier = Modifier.size(26.dp),

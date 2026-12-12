@@ -1,35 +1,31 @@
 {
-  "description": "Lunera 2.0.0 full offline player test build.",
+  "description": "Lunera 2.1.0 preview for users of 2.0.0 Full. Install this preview manually once, then enable Include pre-releases under Software Update to receive future previews.",
   "image": "",
   "changelog": [
     {
-      "title": "Music folders and All Songs",
+      "title": "Find songs in place",
       "items": [
-        "Choose scanned folders separately from folders included in All Songs",
-        "Play and shuffle within a folder, even when excluded from All Songs",
-        "Focus Song can open the playing track’s folder"
+        "Find and highlight songs without filtering the list or creating a search queue.",
+        "Move between matches and play from the full list in its current order.",
+        "Open History from the bottom navigation bar."
       ]
     },
     {
-      "title": "Listening history",
+      "title": "Folders and playlists",
       "items": [
-        "Restore access to listening history from the Songs tab",
-        "Refresh the history list when playback records change",
-        "Record short plays from all music folders and keep pause and resume together"
+        "Choose a banner colour or crop a photo.",
+        "Use Play, Sort, Focus Song and Shuffle within each collection.",
+        "Keep music folders separate from the folders included in All Songs."
       ]
     },
     {
-      "title": "Local search",
+      "title": "Personal settings",
       "items": [
-        "Match search words across song title, artist and album",
-        "Open the keyboard when entering search and dismiss it after submitting or playing a result"
-      ]
-    },
-    {
-      "title": "Playback",
-      "items": [
-        "Keep the full player, audio effects, transitions, widgets and local lyrics",
-        "Guard playback closure against late media session callbacks"
+        "Find settings from the top of the page.",
+        "View foreground app time separately from recorded listening.",
+        "Export a local backup and preview it before merging or replacing selected data.",
+        "Check notification access and choose whether to receive pre-releases.",
+        "Improve wallpaper contrast, video framing and toggle alignment."
       ]
     }
   ]

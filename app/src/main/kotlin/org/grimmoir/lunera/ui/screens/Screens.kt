@@ -48,6 +48,8 @@ sealed class Screens(
         icon = R.drawable.accord_library,
     )
 
+    object History : Screens(R.string.history, "history", R.drawable.history)
+
     object Search : Screens(
         titleId = R.string.search,
         route = "search_input",
@@ -82,7 +84,7 @@ sealed class Screens(
 
     companion object {
         // Lazy initialization avoids reading singleton routes before their objects initialize.
-        val MainScreens: List<Screens> by lazy { listOf(Songs, Playlists, Library, Search) }
+        val MainScreens: List<Screens> by lazy { listOf(Songs, Playlists, Library, History) }
 
         /**
          * Local-only mode promotes [Songs] and omits online destinations.

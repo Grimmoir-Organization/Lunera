@@ -91,8 +91,14 @@ import androidx.compose.ui.res.painterResource
 private val updateLink = SettingsLink("Software Update", R.drawable.network_update, { systemGray }, SettingsAction.Route("settings/update"))
 
 /** The root, grouped the way the categories are read: what you hear, what you see, your stuff, help. */
+private val toolsLinks = listOf(
+    SettingsLink("Listening & app usage", R.drawable.history, { systemGray }, SettingsAction.Route("settings/usage")),
+    SettingsLink("Backup & restore", R.drawable.backup, { systemGray }, SettingsAction.Route("settings/backup"), keywords = "import export data"),
+    SettingsLink("Notifications", R.drawable.info, { systemGray }, SettingsAction.Route("settings/notifications")),
+)
 private val rootGroups = listOf(
     listOf(updateLink),
+    toolsLinks,
     listOf(SettingsHubs.appearance.asLink(), SettingsHubs.player.asLink()),
     listOf(SettingsHubs.library.asLink()),
     listOf(SettingsLink("About Lunera", R.drawable.info, { systemGray }, SettingsAction.Route("settings/about"))),
@@ -128,6 +134,7 @@ fun SettingsScreen(
                 maxContentWidth = if (sidebar) 10_000.dp else 720.dp,
                 listState = rememberLazyListState(),
             ) {
+                item("find") { SearchBar(query, { query = it }) }
                 if (query.isBlank()) {
                     rootGroups.forEachIndexed { i, links ->
                         item("group$i") {
@@ -150,8 +157,6 @@ fun SettingsScreen(
                         SearchResults(searchEntries, query, onAction)
                     }
                 }
-                // Clears the docked search field.
-                item("searchSpace") { Spacer(Modifier.height(96.dp)) }
             }
         }
 
@@ -159,7 +164,6 @@ fun SettingsScreen(
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(380.dp).fillMaxHeight()) {
                     rootList(true)
-                    SearchBar(query, { query = it }, Modifier.align(Alignment.BottomCenter))
                 }
                 Crossfade(selectedHubId, Modifier.weight(1f), tween(200), label = "settingsDetail") { id ->
                     val hub = SettingsHubs.byId(id) ?: SettingsHubs.player
@@ -182,7 +186,6 @@ fun SettingsScreen(
             }
         } else {
             rootList(false)
-            SearchBar(query, { query = it }, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -197,7 +200,7 @@ private fun rememberSearchEntries(): List<SearchEntry> {
             listOf(SearchEntry(hub.asLink(), "Settings")) + hub.groups.flatMap { group ->
                 group.links.map { SearchEntry(it, hub.title) }
             }
-        } + SearchEntry(updateLink, "Settings")
+        } + SearchEntry(updateLink, "Settings") + toolsLinks.map { SearchEntry(it, "Settings") }
     }
 }
 
@@ -313,10 +316,7 @@ private fun SearchBar(value: String, onValueChange: (String) -> Unit, modifier: 
     Box(
         modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(colors.systemGroupedBackground.copy(alpha = 0f), colors.systemGroupedBackground)))
-            .imePadding()
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp),
+            .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(Modifier.widthIn(max = 680.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
