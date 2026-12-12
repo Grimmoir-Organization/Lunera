@@ -419,3 +419,11 @@ tasks.register("bumpVersion") {
         println("  git push && git push --tags   # tag push triggers release.yml")
     }
 }
+
+// Bundle only this release's public notes for offline viewing.
+val bundleReleaseNotes by tasks.registering(Sync::class) {
+    from(rootProject.file("changelog.json"))
+    into(layout.buildDirectory.dir("generated/luneraNotes"))
+}
+android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/luneraNotes").get().asFile)
+tasks.named("preBuild") { dependsOn(bundleReleaseNotes) }

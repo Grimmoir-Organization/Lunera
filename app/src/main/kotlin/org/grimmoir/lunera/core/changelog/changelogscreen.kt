@@ -4,42 +4,140 @@
  */
 package org.grimmoir.lunera.core.changelog
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.grimmoir.lunera.BuildConfig
-import org.grimmoir.lunera.ui.ios.compat.AppTheme
-import org.grimmoir.lunera.ui.ios.compat.Text
+import org.grimmoir.lunera.R
+import org.grimmoir.lunera.ui.ios.foundation.IosTheme
 import org.grimmoir.lunera.ui.screens.settings.SettingsPage
+import org.json.JSONObject
 
-/** Installed release notes are available offline and never depend on an upstream service. */
+private data class Group(val title: String, val icon: Int, val changes: List<String>)
+
+private val previous = listOf(
+    Group("2.1.5", R.drawable.update, listOf(
+        "Download progress stays silent. Lunera checks for updates more often in the background.",
+        "The reminder button now says Later.")),
+    Group("2.1.4", R.drawable.edit, listOf(
+        "Preview the banner crop before saving. Use the pencil to edit it again.",
+        "Listening charts now show labels and play counts.")),
+    Group("2.1.3", R.drawable.history, listOf(
+        "Update alerts show the release type. Choosing Later pauses both reminders for that version.")),
+    Group("2.1.2", R.drawable.tune, listOf(
+        "Search the current list with a simpler search bar.",
+        "Rotate, reset or crop your background. View listening time on a chart.")),
+    Group("2.1.1", R.drawable.graphic_eq, listOf(
+        "Animated bars identify the playing song. Backups have separate import and export sections.")),
+    Group("2.1.0", R.drawable.music_note, listOf(
+        "Search keeps your queue intact. History has its own tab.",
+        "Customize folder and playlist banners, back up local data and compare listening time with time in the app.")),
+    Group("2.0.0", R.drawable.library_music, listOf(
+        "Choose which scanned folders appear in All Songs.",
+        "Play or shuffle one folder at a time. History includes songs from every folder."))
+)
+
+private fun readNotes(json: String): List<Group> {
+    val release = JSONObject(json)
+    require(release.getString("description").substringBefore(" ·") == "Lunera ${BuildConfig.VERSION_NAME}")
+    val sections = release.getJSONArray("changelog")
+    return List(sections.length()) { index ->
+        val section = sections.getJSONObject(index)
+        val title = section.getString("title")
+        val items = section.getJSONArray("items")
+        val icon = when (title) {
+            "Fixed" -> R.drawable.check
+            "Improved" -> R.drawable.tune
+            else -> R.drawable.star
+        }
+        Group(title, icon, List(items.length()) { items.getString(it) })
+    }
+}
+
 @Composable
 fun ChangelogScreen(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
     versionTag: String = "v${BuildConfig.VERSION_NAME}",
 ) {
-    SettingsPage(navController, title = "What's new", horizontalPadding = 20.dp) {
-        Text("Lunera ${BuildConfig.VERSION_NAME}", style = AppTheme.typography.titleLarge)
-        Spacer(Modifier.height(16.dp))
-        listOf(
-            "Find songs directly in the current list and keep the full queue.",
-            "History now lives in the tab bar. Folders and playlists have editable banners, Focus and Shuffle.",
-            "Export and restore local data from Settings.",
-            "See app time separately from listening time. Choose whether to receive preview releases.",
-            "Sleep timer: stop at the deadline or finish the song after it",
-            "Create playlists with an editable default name",
-            "Updated playlist input dialogs",
-            "Folder selection saves without repeated file-manager requests",
-            "Compact local lyrics and improved adjacent-file matching",
-            "One player favourite heart and readable All songs options",
-            "Fading wallpaper headers and a fixed-frame crop editor",
-            "Revised crimson moon-and-note logo"
-        ).forEach { Text(it, modifier = Modifier.padding(vertical = 8.dp)) }
+    val assets = LocalContext.current.assets
+    val groups by produceState<List<Group>?>(null, assets) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { assets.open("changelog.json").bufferedReader().use { readNotes(it.readText()) } }
+                .getOrDefault(emptyList())
+        }
+    }
+    val colors = IosTheme.colors
+    SettingsPage(navController, title = "What's new", horizontalPadding = 16.dp) {
+        Column(Modifier.fillMaxWidth().background(colors.secondarySystemGroupedBackground,
+            RoundedCornerShape(22.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Lunera ${BuildConfig.VERSION_NAME}", Modifier.semantics { heading() },
+                color = colors.label, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            if (groups?.isEmpty() == true) Text("No notes available for this version.", color = colors.label)
+            groups.orEmpty().forEach { group ->
+                HorizontalDivider(color = colors.label.copy(alpha = .12f))
+                GroupTitle(group)
+                Changes(group)
+            }
+        }
+        Text("Previous versions", Modifier.padding(start = 8.dp, top = 24.dp, bottom = 10.dp)
+            .semantics { heading() }, color = colors.label, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth().background(colors.secondarySystemGroupedBackground, RoundedCornerShape(22.dp))) {
+            previous.forEachIndexed { index, group ->
+                var open by rememberSaveable(group.title) { mutableStateOf(false) }
+                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = colors.label.copy(alpha = .12f))
+                Row(Modifier.fillMaxWidth().semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+                    .clickable(role = Role.Button) { open = !open }.padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    GroupTitle(group)
+                    Spacer(Modifier.weight(1f))
+                    Icon(painterResource(if (open) R.drawable.arrow_upward else R.drawable.arrow_downward),
+                        null, Modifier.size(20.dp), tint = colors.label)
+                }
+                AnimatedVisibility(open) {
+                    Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) { Changes(group) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupTitle(group: Group) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(painterResource(group.icon), null, Modifier.size(34.dp)
+            .background(IosTheme.tint.copy(alpha = .14f), CircleShape).padding(7.dp), tint = IosTheme.tint)
+        Text(group.title, color = IosTheme.colors.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun Changes(group: Group) {
+    group.changes.forEach { change ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.padding(top = 9.dp, start = 14.dp, end = 14.dp).size(6.dp).background(IosTheme.tint, CircleShape))
+            Text(change, color = IosTheme.colors.label, fontSize = 15.sp, lineHeight = 21.sp)
+        }
     }
 }

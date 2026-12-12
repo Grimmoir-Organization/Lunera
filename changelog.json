@@ -1,7 +1,8 @@
 {
-  "description": "Lunera 2.1.5 · Pre-release",
+  "description": "Lunera 2.1.6 · Pre-release",
   "image": "",
   "changelog": [
-    {"title":"Updates","items":["Download progress stays quiet.","Tap Later to pause reminders for this release.","Lunera checks for releases more often in the background."]}
+    {"title":"Improved","items":["Scan changes by category in What’s new. Each version has its own list."]},
+    {"title":"Fixed","items":["Older changes no longer appear under the installed version.","Release notes stay readable over light and dark wallpapers."]}
   ]
 }
