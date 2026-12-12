@@ -110,6 +110,7 @@ fun LocalSongsScreen(
 ) {
     val context = LocalContext.current
     val menuState = LocalMenuState.current
+    val chooseBanner = rememberBannerPicker(collectionKey)
     val playerConnection = LocalPlayerConnection.current ?: return
 
     val isPlaying by playerConnection.playbackActive.collectAsStateWithLifecycle()
@@ -230,7 +231,7 @@ fun LocalSongsScreen(
             item(key = "header", contentType = "header") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter)) {
                     if (detail) {
-                        CollectionBanner(collectionKey, title, visibleSongs.size, art) { navController.navigateUp() }
+                        CollectionBanner(collectionKey, title, visibleSongs.size, art, chooseBanner) { navController.navigateUp() }
                         actions()
                     }
                     if (!finding) Row(verticalAlignment = Alignment.CenterVertically) {
