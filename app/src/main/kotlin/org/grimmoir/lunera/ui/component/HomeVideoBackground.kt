@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import android.view.TextureView
+import org.grimmoir.lunera.ui.screens.settings.*
 import android.view.ViewGroup
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -111,6 +112,7 @@ fun BoxScope.HomeVideoBackground(
         exoPlayer.prepare()
     }
 
+    val frame = rememberMotionFrame()
     val alpha by animateFloatAsState(targetValue = if (isReady) 1f else 0f, animationSpec = tween(600), label = "homeVideoAlpha")
 
     AndroidView(
@@ -135,10 +137,7 @@ fun BoxScope.HomeVideoBackground(
             .graphicsLayer {
                 this.alpha = alpha
                 val overscan = if (blur > 0f) 1.12f else 1f
-                val viewAspect = size.width / size.height.coerceAtLeast(1f)
-                val ratio = if (videoAspect > 0f && viewAspect > 0f) videoAspect / viewAspect else 1f
-                scaleX = overscan * maxOf(1f, ratio)
-                scaleY = overscan * maxOf(1f, 1f / ratio)
+                frameMedia(frame, videoAspect, overscan)
             }
             .blur(blur.dp),
     )

@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -119,6 +120,7 @@ sealed class LuneraUpdateStatus {
         val releaseDate: String,
         val description: String?,
         val imageUrl: String?,
+        val preview: Boolean,
         val apkUrl: String?
     ) : LuneraUpdateStatus()
 
@@ -199,12 +201,13 @@ fun UpdateScreen(navController: NavHostController) {
             delay(1000L)
             checkForUpdate(
                 context = context,
-                onSuccess = { tag, isAvailable, changelog, size, date, description, imageUrl, apkUrl ->
+                onSuccess = { tag, isAvailable, changelog, size, date, description, imageUrl, apkUrl, preview ->
                     saveLastCheckedTime(context, LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a")))
                     saveUpdateAvailableState(context, isAvailable)
                     status = if (isAvailable) {
                         LuneraUpdateStatus.Available(
                             version = tag,
+                            preview = preview,
                             changelog = changelog,
                             size = size,
                             releaseDate = date,
@@ -358,6 +361,7 @@ fun UpdateScreen(navController: NavHostController) {
         snackbarHost = { ErrorSnackbar(hostState = snackbarHostState) },
         containerColor = AppTheme.colorScheme.background,
         modifier = Modifier
+            .statusBarsPadding()
             .widthIn(max = 700.dp)
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection)
@@ -442,6 +446,10 @@ fun UpdateScreen(navController: NavHostController) {
                                     horizontalAlignment = Alignment.Start
                                 ) {
                                     Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = if (currentStatus.preview) "Pre-release" else "Latest stable release",
+                                        fontWeight = FontWeight.Bold, color = AppTheme.colorScheme.onSurface
+                                    )
                                     Text(
                                         text = stringResource(R.string.release_date_v, currentStatus.releaseDate),
                                         style = AppTheme.typography.bodyMedium,
@@ -614,7 +622,7 @@ fun saveBetaUpdatesSetting(context: Context, enabled: Boolean) {
 private fun formatGitHubDate(githubDate: String): String = try {
     val githubFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'")
     val displayFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a")
-    val dateTime = LocalDateTime.parse(githubDate, githubFormatter)
+    val dateTime = LocalDateTime.parse(githubDate, githubFormatter).atZone(java.time.ZoneOffset.UTC).withZoneSameInstant(java.time.ZoneId.systemDefault())
     dateTime.format(displayFormatter)
 } catch (e: Exception) {
     githubDate
@@ -649,7 +657,7 @@ fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
 // Finds the newest release eligible for the user's update preference.
 suspend fun checkForUpdate(
     context: Context,
-    onSuccess: (tag: String, isAvailable: Boolean, changelog: List<ChangelogSection>, size: String, date: String, description: String?, imageUrl: String?, apkUrl: String?) -> Unit,
+    onSuccess: (tag: String, isAvailable: Boolean, changelog: List<ChangelogSection>, size: String, date: String, description: String?, imageUrl: String?, apkUrl: String?, preview: Boolean) -> Unit,
     onError: () -> Unit,
 ) {
     withContext(Dispatchers.IO) {
@@ -741,7 +749,7 @@ suspend fun checkForUpdate(
 
                     if (apkDownloadUrl.isNotEmpty()) {
                         withContext(Dispatchers.Main) {
-                            onSuccess(displayTag, true, changelogList, apkSizeInMB, formattedReleaseDate, description, imageUrl, apkDownloadUrl)
+                            onSuccess(displayTag, true, changelogList, apkSizeInMB, formattedReleaseDate, description, imageUrl, apkDownloadUrl, targetRelease.optBoolean("prerelease") || targetTagName.startsWith("b"))
                         }
                         return@withContext
                     }
@@ -749,7 +757,7 @@ suspend fun checkForUpdate(
             }
 
             withContext(Dispatchers.Main) {
-                onSuccess(currentVersion, false, emptyList(), "", "", null, null, null)
+                onSuccess(currentVersion, false, emptyList(), "", "", null, null, null, false)
             }
         } catch (e: Exception) {
             Timber.tag("UpdateCheck").e(e, "Error checking for updates: ${e.message}")

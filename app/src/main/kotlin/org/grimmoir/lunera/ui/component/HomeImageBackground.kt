@@ -29,6 +29,7 @@ import org.grimmoir.lunera.ui.ios.compat.AppTheme
 import org.grimmoir.lunera.constants.AppBackgroundColorKey
 import org.grimmoir.lunera.constants.HomeBackgroundAnimateKey
 import org.grimmoir.lunera.constants.HomeBackgroundBlurKey
+import org.grimmoir.lunera.ui.screens.settings.*
 import org.grimmoir.lunera.constants.HomeBackgroundDimKey
 import org.grimmoir.lunera.constants.HomeBackgroundEnabledKey
 import org.grimmoir.lunera.constants.HomeBackgroundIsVideoKey
@@ -149,7 +150,11 @@ fun BoxScope.HomeImageBackground(
     }
     val backdropFile = remember(path) { File(path) }
 
-    BlurredBackdropImage(
+    val motion = rememberMotionFrame()
+    if (path.endsWith(".gif", true) && motion != null) {
+        coil3.compose.AsyncImage(model = backdropFile, contentDescription = null, contentScale = ContentScale.FillBounds,
+            modifier = Modifier.matchParentSize().graphicsLayer { frameMedia(motion, 1f, 1f) })
+    } else BlurredBackdropImage(
         model = backdropFile,
         screenBlurRadiusDp = blur,
         decodeSize = bakeSize,

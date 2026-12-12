@@ -17,6 +17,7 @@ import org.grimmoir.lunera.ui.component.sf
 import org.grimmoir.lunera.ui.component.SymbolIcon
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -165,25 +166,12 @@ fun HomeBackgroundControls() {
     var pendingVideoUri by remember { mutableStateOf<Uri?>(null) }
 
     fun applyPickedMedia(uri: Uri, video: Boolean, gif: Boolean = false) {
-        val previous = path
         scope.launch {
             val newPath = withContext(Dispatchers.IO) {
                 copyBackgroundMedia(context, uri, video, gif, targetWidth, targetHeight)
             }
-            if (newPath != null) {
-                if (!video && !gif) {
-                    pendingCrop = newPath
-                    return@launch
-                }
-                context.dataStore.edit { it[org.grimmoir.lunera.constants.LiquidGlassGlobalEnabledKey] = true }
-                val oldOriginal = originalPath
-                onOriginalPathChange("")
-                if (oldOriginal.isNotEmpty() && oldOriginal != previous) withContext(Dispatchers.IO) { File(oldOriginal).delete() }
-                onPathChange(newPath)
-                onIsVideoChange(video)
-                if (!enabled) onEnabledChange(true)
-                if (previous.isNotEmpty()) withContext(Dispatchers.IO) { File(previous).delete() }
-            }
+            if (newPath != null) pendingCrop = newPath
+            else android.widget.Toast.makeText(context, "Could not open this file", 0).show()
         }
     }
 
@@ -215,17 +203,18 @@ fun HomeBackgroundControls() {
         }
     }
 
+    val (_, saveFrame) = rememberPreference(MotionFrameKey, "")
     pendingCrop?.let { cropSource ->
-        BackgroundCropDialog(path = cropSource, onDismiss = {
+        BackgroundCropDialog(path = cropSource, setFrame = saveFrame, onDismiss = {
             pendingCrop = null
             if (cropSource != originalPath && cropSource != path) scope.launch(Dispatchers.IO) { File(cropSource).delete() }
         }, onSaved = { cropped ->
             val oldPath = path
             val oldOriginal = originalPath
             scope.launch { context.dataStore.edit { it[org.grimmoir.lunera.constants.LiquidGlassGlobalEnabledKey] = true } }
-            onOriginalPathChange(cropSource)
+            onOriginalPathChange(if (cropped == cropSource) "" else cropSource)
             onPathChange(cropped)
-            onIsVideoChange(false)
+            onIsVideoChange(cropped.endsWith(".mp4", true))
             onEnabledChange(true)
             pendingCrop = null
             scope.launch(Dispatchers.IO) {
@@ -271,6 +260,7 @@ fun HomeBackgroundControls() {
                 HomeVideoBackground(path = path, blur = blur, dim = .56f + .44f * dim.coerceIn(0f, 1f))
             } else if (path.isNotEmpty()) {
                 // This preview uses a live blur; HomeImageBackground uses a cached blur.
+                val frame = rememberMotionFrame()
                 val previewRequest = remember(path) {
                     ImageRequest.Builder(context)
                         .data(File(path))
@@ -279,10 +269,11 @@ fun HomeBackgroundControls() {
                 AsyncImage(
                     model = previewRequest,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = if (path.endsWith(".gif", true) && frame != null) ContentScale.FillBounds else ContentScale.Crop,
                     alignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (path.endsWith(".gif", true) && frame != null) Modifier.graphicsLayer { frameMedia(frame, 1f, 1f) } else Modifier)
                         .then(if (blur > 0f) Modifier.blur(blur.dp) else Modifier),
                 )
                 Box(
@@ -300,7 +291,7 @@ fun HomeBackgroundControls() {
             }
         }
 
-        if (path.isNotEmpty() && !isVideo && !path.endsWith(".gif", true)) {
+        if (path.isNotEmpty()) {
             TextButton(onClick = { pendingCrop = originalPath.takeIf { File(it).isFile } ?: path }) { Text("Adjust background framing") }
         }
         IosSettingsGroup(

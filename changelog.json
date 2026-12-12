@@ -1,9 +1,10 @@
 {
-  "description": "Lunera 2.1.1 • A clearer library, listening stats and backups",
-  "image": "",
-  "changelog": [
-    {"title": "Your library", "items": ["Find and sort songs without an extra Play button.", "See animated bars on the playing song and a quiet marker when paused."]},
-    {"title": "Listening stats", "items": ["Compare listening time with time in the app.", "See daily bars and ranked songs, artists and folders without overlapping titles."]},
-    {"title": "Backup and restore", "items": ["Select a whole row to include it in your backup. Export and import have separate sections."]}
-  ]
+ "description":"Lunera 2.1.2 · Pre-release",
+ "image":"",
+ "changelog":[
+  {"title":"Listening stats","items":["Digital listening time and a chart for each period, including Today."]},
+  {"title":"Search","items":["Search your current list without arrows, counters or a separate queue."]},
+  {"title":"Media","items":["Reset, rotate and drag the corners of photos, covers and video backgrounds."]},
+  {"title":"Notifications and updates","items":["Manage playback and download notifications in Android. Update screens label pre-releases and stable releases."]}
+ ]
 }

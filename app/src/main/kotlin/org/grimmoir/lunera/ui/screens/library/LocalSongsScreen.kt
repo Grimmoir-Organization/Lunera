@@ -183,25 +183,25 @@ fun LocalSongsScreen(
     // This tab has no page behind it in local mode, so it paints its own light or dark background.
     var finding by remember { mutableStateOf(openFind) }
     var query by remember { mutableStateOf("") }
-    var match by remember(query, visibleSongs) { mutableIntStateOf(0) }
-    val matches by produceState(emptyList<Int>(), query, visibleSongs) {
-        value = emptyList()
+    // Key results to the current query so an old hit cannot move a newer search.
+    var hit by remember(query, visibleSongs) { mutableStateOf<Int?>(null) }
+    var searched by remember(query, visibleSongs) { mutableStateOf(false) }
+    LaunchedEffect(query, visibleSongs) {
         val terms = localSongSearchTerms(query)
-        if (terms.isNotEmpty()) {
-            delay(120)
-            value = withContext(Dispatchers.Default) {
-                visibleSongs.indices.filter { i ->
-                    val track = visibleSongs[i]
-                    matchesLocalSongSearch(terms, track.title, track.artists.map { it.name }, track.song.albumName)
-                }
+        if (terms.isEmpty()) return@LaunchedEffect
+        delay(100)
+        hit = withContext(Dispatchers.Default) {
+            visibleSongs.indices.firstOrNull { i ->
+                val track = visibleSongs[i]
+                matchesLocalSongSearch(terms, track.title, track.artists.map { it.name }, track.song.albumName)
             }
         }
+        searched = true
     }
-    val hit = matches.getOrNull(match)?.takeIf { query.isNotBlank() && it in visibleSongs.indices }
     var opening by remember { mutableStateOf(focusOnOpen) }
-    LaunchedEffect(hit, query, target, opening) {
+    LaunchedEffect(hit, query, if (opening) target else null, opening) {
         val row = hit?.plus(1) ?: (if (opening) target?.rowIndex else null) ?: return@LaunchedEffect
-        lazyListState.scrollToItem(row, -lazyListState.layoutInfo.viewportEndOffset / 3)
+        lazyListState.scrollToItem(row, -((lazyListState.layoutInfo.viewportEndOffset - lazyListState.layoutInfo.beforeContentPadding).coerceAtLeast(0) / 4))
         if (opening) {
             focusedId = target?.songId
             pulse.snapTo(1f)
@@ -211,6 +211,7 @@ fun LocalSongsScreen(
             opening = false
         }
     }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val requester = remember { FocusRequester() }
     fun closeSearch() { finding = false; query = "" }
     androidx.activity.compose.BackHandler(finding) { closeSearch() }
@@ -221,7 +222,7 @@ fun LocalSongsScreen(
             modifier = Modifier.fillMaxSize().hazeSource(hazeState),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = sideInset,
-                top = top + if (finding) 68.dp else 0.dp,
+                top = top + if (finding) 60.dp else 0.dp,
                 end = pageInsets.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
                 bottom = pageInsets.calculateBottomPadding() + 104.dp,
             ),
@@ -232,7 +233,7 @@ fun LocalSongsScreen(
                         CollectionBanner(collectionKey, title, visibleSongs.size, art) { navController.navigateUp() }
                         actions()
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!finding) Row(verticalAlignment = Alignment.CenterVertically) {
                         if (!detail) Text(pluralStringResource(R.plurals.n_song, visibleSongs.size, visibleSongs.size), maxLines = 1, modifier = Modifier.weight(1f), style = AppTheme.typography.titleSmall)
                         if (detail) Spacer(Modifier.weight(1f))
                         IconButton(modifier = Modifier.size(48.dp), onClick = { finding = true }) { SymbolIcon(sf("magnifyingglass"), "Find song") }
@@ -361,30 +362,32 @@ fun LocalSongsScreen(
                 .fillMaxWidth().background(AppTheme.colorScheme.surface, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    if (query.isEmpty()) Text("Find song", color = AppTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterStart))
+                    if (query.isEmpty()) Text("Search songs", color = AppTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterStart))
                     androidx.compose.foundation.text.BasicTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
                         textStyle = AppTheme.typography.bodyMedium.copy(color = AppTheme.colorScheme.onSurface),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(AppTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxWidth().focusRequester(requester).padding(vertical = 14.dp),
                     )
                 }
-                Text(if (matches.isEmpty()) "0" else "${match+1}/${matches.size}")
-                IconButton(enabled = matches.isNotEmpty(), onClick = { match = (match + matches.size - 1) % matches.size }) { SymbolIcon(sf("chevron.up"), "Previous match") }
-                IconButton(enabled = matches.isNotEmpty(), onClick = { match = (match + 1) % matches.size }) { SymbolIcon(sf("chevron.down"), "Next match") }
-                IconButton(onClick = { closeSearch() }) { SymbolIcon(sf("xmark"), "Close search") }
+                if (searched && hit == null) Text("No match", style = AppTheme.typography.labelMedium)
+                IconButton(modifier = Modifier.size(48.dp), onClick = { closeSearch() }) {
+                    SymbolIcon(sf("xmark"), "Close search", size = 18.dp)
+                }
             }
         }
-        ListScrollRail(
+        if (!finding) ListScrollRail(
             lazyListState = lazyListState,
             itemCount = visibleSongs.size,
             sectionIndexMap = sectionIndexMap,
         )
 
         HideOnScrollFAB(
-            visible = visibleSongs.isNotEmpty(),
+            visible = !finding && visibleSongs.isNotEmpty(),
             lazyListState = lazyListState,
             icon = R.drawable.shuffle,
             onClick = {

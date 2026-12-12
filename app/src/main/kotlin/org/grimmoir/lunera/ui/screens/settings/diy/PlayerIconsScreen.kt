@@ -4,6 +4,7 @@
  */
 
 package org.grimmoir.lunera.ui.screens.settings.diy
+import org.grimmoir.lunera.ui.screens.settings.EditPickedImage
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -136,40 +137,49 @@ fun PlayerIconsScreen(
         }
     }
 
+    var editingImage by remember { mutableStateOf<Uri?>(null) }
     val pickLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         val slot = pendingSlot
-        pendingSlot = null
+        if (uri == null) pendingSlot = null
         if (uri == null || slot == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val kind = if (slot == PlayerIconSlot.SEEK_THUMB) {
-                MediaImport.Kind.SEEK_THUMB
-            } else {
-                MediaImport.Kind.PLAYER_ICON
-            }
-            val destDir = if (slot.isV2) PlayerIconStore.v2Dir(context) else PlayerIconStore.dir(context)
-            val result = withContext(Dispatchers.IO) {
-                MediaImport.import(
-                    context = context,
-                    uri = uri,
-                    kind = kind,
-                    destDir = destDir,
-                    baseName = slot.name.lowercase(),
-                )
-            }
-            when (result) {
-                is MediaImport.Result.Failed ->
-                    errorMessage = context.getString(importErrorRes(result.error))
-
-                is MediaImport.Result.Ok -> persist(slot) { latest ->
-                    latest.with(
-                        slot,
-                        PlayerIconOverride(
-                            fileName = result.file.name,
-                            tint = latest.overrides[slot]?.tint ?: false,
-                        ),
+        editingImage = uri
+    }
+    editingImage?.let { source ->
+        EditPickedImage(source, { editingImage = null }) save@{ uri ->
+            editingImage = null
+            val slot = pendingSlot ?: return@save
+            pendingSlot = null
+            scope.launch {
+                val kind = if (slot == PlayerIconSlot.SEEK_THUMB) {
+                    MediaImport.Kind.SEEK_THUMB
+                } else {
+                    MediaImport.Kind.PLAYER_ICON
+                }
+                val destDir = if (slot.isV2) PlayerIconStore.v2Dir(context) else PlayerIconStore.dir(context)
+                val result = withContext(Dispatchers.IO) {
+                    MediaImport.import(
+                        context = context,
+                        uri = uri,
+                        kind = kind,
+                        destDir = destDir,
+                        baseName = slot.name.lowercase(),
                     )
+                }
+                when (result) {
+                    is MediaImport.Result.Failed ->
+                        errorMessage = context.getString(importErrorRes(result.error))
+
+                    is MediaImport.Result.Ok -> persist(slot) { latest ->
+                        latest.with(
+                            slot,
+                            PlayerIconOverride(
+                                fileName = result.file.name,
+                                tint = latest.overrides[slot]?.tint ?: false,
+                            ),
+                        )
+                    }
                 }
             }
         }

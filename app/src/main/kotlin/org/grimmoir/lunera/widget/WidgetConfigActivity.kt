@@ -4,6 +4,7 @@
  */
 
 package org.grimmoir.lunera.widget
+import org.grimmoir.lunera.ui.screens.settings.EditPickedImage
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -109,22 +110,12 @@ private fun WidgetConfigScreen(
     val context = LocalContext.current
     var config by remember { mutableStateOf(initial) }
 
-    val pickImage = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri: Uri? ->
-        if (uri != null) {
-            // Widgets render from a different process later on, so the read grant
-            // has to be persisted or the image goes blank after a reboot.
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
-            config = config.copy(
-                imageUri = uri.toString(),
-                background = WidgetBackground.IMAGE,
-            )
+    var editing by remember { mutableStateOf<Uri?>(null) }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { editing = it }
+    editing?.let { source ->
+        EditPickedImage(source, { editing = null }, permanent = true) { uri ->
+            config = config.copy(imageUri = uri.toString(), background = WidgetBackground.IMAGE)
+            editing = null
         }
     }
 

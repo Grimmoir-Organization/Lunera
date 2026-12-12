@@ -4,6 +4,7 @@
  */
 
 package org.grimmoir.lunera.ui.component
+import org.grimmoir.lunera.ui.screens.settings.EditPickedImage
 import androidx.compose.ui.res.painterResource
 import com.composables.sfsymbols.SfSymbols
 import org.grimmoir.lunera.ui.ios.compat.Icon
@@ -109,8 +110,12 @@ fun CreatePlaylistDialog(
     var saving by remember { mutableStateOf(false) }
     val canSave = title.isNotBlank() && !saving
 
+    var pendingCover by remember { mutableStateOf<Uri?>(null) }
     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) cover = uri
+        pendingCover = uri
+    }
+    pendingCover?.let { uri ->
+        EditPickedImage(uri, { pendingCover = null }) { cover = it; pendingCover = null }
     }
 
     // iOS sheet: rises from the bottom on a critically damped spring, leaves on a quick ease.

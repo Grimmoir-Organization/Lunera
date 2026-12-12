@@ -4,6 +4,7 @@
  */
 
 package org.grimmoir.lunera.ui.screens.settings.diy
+import org.grimmoir.lunera.ui.screens.settings.EditPickedImage
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -174,6 +175,7 @@ fun DiyEditorScreen(navController: NavController) {
 
     fun nextZ() = (layout.stickers.maxOfOrNull { it.z } ?: 0) + 1
 
+    var editingImage by remember { mutableStateOf<Uri?>(null) }
     val pickImageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
@@ -182,31 +184,37 @@ fun DiyEditorScreen(navController: NavController) {
             errorMessage = tooManyMessage
             return@rememberLauncherForActivityResult
         }
-        scope.launch {
-            val id = UUID.randomUUID().toString()
-            val result = withContext(Dispatchers.IO) {
-                if (DiyStore.assetBytes(context) >= DIY_MAX_ASSET_BYTES) null
-                else MediaImport.import(
-                    context = context,
-                    uri = uri,
-                    kind = MediaImport.Kind.STICKER,
-                    destDir = DiyStore.stickerDir(context),
-                    baseName = id,
-                )
-            }
-            when (result) {
-                null -> errorMessage = budgetMessage
-                is MediaImport.Result.Failed ->
-                    errorMessage = context.getString(importErrorRes(result.error))
+        editingImage = uri
+    }
+    editingImage?.let { source ->
+        EditPickedImage(source, { editingImage = null }) save@{ uri ->
+            editingImage = null
+            scope.launch {
+                val id = UUID.randomUUID().toString()
+                val result = withContext(Dispatchers.IO) {
+                    if (DiyStore.assetBytes(context) >= DIY_MAX_ASSET_BYTES) null
+                    else MediaImport.import(
+                        context = context,
+                        uri = uri,
+                        kind = MediaImport.Kind.STICKER,
+                        destDir = DiyStore.stickerDir(context),
+                        baseName = id,
+                    )
+                }
+                when (result) {
+                    null -> errorMessage = budgetMessage
+                    is MediaImport.Result.Failed ->
+                        errorMessage = context.getString(importErrorRes(result.error))
 
-                is MediaImport.Result.Ok -> addSticker(
-                    DiySticker(
-                        id = id,
-                        kind = DiyStickerKind.IMAGE,
-                        source = result.file.name,
-                        z = nextZ(),
-                    ),
-                )
+                    is MediaImport.Result.Ok -> addSticker(
+                        DiySticker(
+                            id = id,
+                            kind = DiyStickerKind.IMAGE,
+                            source = result.file.name,
+                            z = nextZ(),
+                        ),
+                    )
+                }
             }
         }
     }

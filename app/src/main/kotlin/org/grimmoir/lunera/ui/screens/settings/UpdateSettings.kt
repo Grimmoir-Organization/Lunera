@@ -20,8 +20,8 @@ fun UpdateSettings(navController: NavController, scrollBehavior: TopAppBarScroll
     var notifications by remember { mutableStateOf(getUpdateNotificationsSetting(context)) }
     SettingsPage(navController, title = "Updates", horizontalPadding = 16.dp) {
         IosSettingsGroup(items = listOf(
-            IosSettingsItem(title = { Text("Installed version") }, description = { Text("Lunera ${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}") }),
-            IosSettingsItem(title = { Text("Check for updates") }, description = { Text("Connect to the Lunera release service") }, onClick = { navController.navigate("update") }),
+            IosSettingsItem(title = { Text("Installed version") }, description = { Text("Lunera ${BuildConfig.VERSION_NAME} · Pre-release") }),
+            IosSettingsItem(title = { Text("Check for updates") }, description = { Text("Latest stable release or eligible pre-release") }, onClick = { navController.navigate("update") }),
             IosSettingsItem(title = { Text("Include pre-releases") }, trailingContent = { Switch(beta, { beta = it; saveBetaUpdatesSetting(context, it) }) }, onClick = { beta = !beta; saveBetaUpdatesSetting(context, beta) }),
             IosSettingsItem(title = { Text("Check automatically") }, trailingContent = { Switch(automatic, { automatic = it; saveAutoUpdateCheckSetting(context, it) }) }, onClick = { automatic = !automatic; saveAutoUpdateCheckSetting(context, automatic) }),
             IosSettingsItem(title = { Text("Update notifications") }, trailingContent = { Switch(notifications, { notifications = it; saveUpdateNotificationsSetting(context, it) }) }, onClick = { notifications = !notifications; saveUpdateNotificationsSetting(context, notifications) }),

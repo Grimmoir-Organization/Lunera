@@ -50,7 +50,7 @@ fun AppStartupEffects(activity: android.app.Activity, playerConnection: PlayerCo
         delay(2000L.milliseconds)
         checkForUpdate(
             context = context,
-            onSuccess = { latestVersion, isAvailable, _, _, _, _, _, _ ->
+            onSuccess = { latestVersion, isAvailable, _, _, _, _, _, _, _ ->
                 releaseChecks.edit().putLong("checked", System.currentTimeMillis()).apply()
                 val currentVersion = BuildConfig.VERSION_NAME
                 Timber.tag("UpdateCheck").d("Startup check success. Latest: $latestVersion, Current: $currentVersion, isAvailable: $isAvailable")

@@ -34,6 +34,7 @@ import java.util.zip.*
 
 private val groups = listOf("Playlists & favourites", "History & statistics", "Settings & equalizer", "Music folders", "Queue & position", "Backgrounds & banners")
 private val extraTypes = mapOf(
+    "homeBackgroundFrame" to PrefType.STRING,
     "localSongSortType" to PrefType.STRING, "localSongSortDescending" to PrefType.BOOL,
     "playlistSortType" to PrefType.STRING, "playlistSortDescending" to PrefType.BOOL,
     "crossfadeEnabled" to PrefType.BOOL, "crossfadeDuration" to PrefType.FLOAT, "crossfadeGapless" to PrefType.BOOL,
