@@ -48,7 +48,7 @@ object UpdateNotificationHelper {
             .setSmallIcon(R.drawable.lunera_notification)
             .setContentTitle("Lunera $versionName")
             .setContentText(ReminderPolicy.label(preview) + " available")
-            .addAction(0, "Later · 24h", later)
+            .addAction(0, "Later", later)
             .addAction(0, "Update", pending)
             .setContentIntent(pending)
             .setAutoCancel(true)

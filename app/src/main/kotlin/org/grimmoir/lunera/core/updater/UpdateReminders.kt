@@ -17,6 +17,7 @@ import org.grimmoir.lunera.core.UpdateNotificationHelper
 import org.grimmoir.lunera.core.updater.LuneraUpdateStatus.Available
 
 object ReminderPolicy {
+    const val CHECK_MINUTES = 15L
     const val DAY = 86_400_000L
     fun label(preview: Boolean) = if (preview) "Pre-release" else "Stable release"
     fun eligible(tag: String, preview: Boolean, previews: Boolean, snoozed: String?, until: Long, now: Long) =
@@ -39,9 +40,16 @@ object UpdateReminders {
             clear(c)
             return
         }
-        wm.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<ReleaseWorker>(6, TimeUnit.HOURS)
+        // Upgrade the old six-hour schedule once, without restarting each worker
+        // when a background check creates the application process.
+        val policy = if (prefs(c).getLong("intervalMinutes", 0) == ReminderPolicy.CHECK_MINUTES)
+            ExistingPeriodicWorkPolicy.KEEP else ExistingPeriodicWorkPolicy.UPDATE
+        wm.enqueueUniquePeriodicWork(PERIODIC, policy,
+            PeriodicWorkRequestBuilder<ReleaseWorker>(ReminderPolicy.CHECK_MINUTES, TimeUnit.MINUTES)
                 .setConstraints(online).build())
+        if (policy == ExistingPeriodicWorkPolicy.UPDATE) {
+            prefs(c).edit().putLong("intervalMinutes", ReminderPolicy.CHECK_MINUTES).apply()
+        }
         val remaining = prefs(c).getLong("until", 0) - System.currentTimeMillis()
         if (remaining > 0) scheduleLater(c, remaining, ExistingWorkPolicy.KEEP)
     }
@@ -51,7 +59,7 @@ object UpdateReminders {
         val age = System.currentTimeMillis() - prefs(c).getLong("lastSuccess", 0)
         val p = prefs(c)
         val snoozed = p.getLong("until", 0) > System.currentTimeMillis()
-        if (!force && age in 0L until 900_000L &&
+        if (!force && age in 0L until TimeUnit.MINUTES.toMillis(ReminderPolicy.CHECK_MINUTES) &&
             (!getUpdateAvailableState(c) || prompt.value != null || snoozed)) return
         WorkManager.getInstance(c).enqueueUniqueWork(START, ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<ReleaseWorker>().setConstraints(online)
@@ -163,7 +171,7 @@ fun UpdatePrompt(nav: NavHostController, route: String?) {
             }, maxLines = 12, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         },
         dismissButton = { androidx.compose.material3.TextButton(onClick = later) {
-            androidx.compose.material3.Text("Later · 24h")
+            androidx.compose.material3.Text("Later")
         } },
         confirmButton = { androidx.compose.material3.Button(onClick = {
             UpdateReminders.review(c, release.version)

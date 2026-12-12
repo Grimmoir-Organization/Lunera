@@ -59,7 +59,8 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
                     val buffer = ByteArray(8192)
                     var bytesRead: Int
                     var totalBytesRead: Long = 0
-                    var reported = -1
+                    var reported = 0
+                    var lastPosted = android.os.SystemClock.elapsedRealtime()
 
                     while (inputStream.read(buffer).also { bytesRead = it } != -1) {
                         if (isStopped) {
@@ -76,7 +77,11 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
                             val progress = (totalBytesRead.toFloat() / fileLength.toFloat() * 100).toInt()
                             if (progress == reported) continue
                             reported = progress
-                            DownloadNotificationManager.updateDownloadProgress(progress, version)
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (progress < 100 && now - lastPosted >= 1000L) {
+                                DownloadNotificationManager.updateDownloadProgress(progress, version)
+                                lastPosted = now
+                            }
                             setProgress(workDataOf("progress" to progress.toFloat() / 100f))
                         }
                     }
@@ -113,6 +118,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             )
             Result.failure()
         } finally {
+            if (isStopped) DownloadNotificationManager.cancelNotification()
             File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "lunera_updates/$id.part.apk").delete()
         }
     }

@@ -302,7 +302,7 @@ fun UpdateScreen(navController: NavHostController) {
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 AnimatedActionButton(
-                                    text = "Later · 24h",
+                                    text = "Later",
                                     onClick = {
                                         UpdateReminders.later(context, currentStatus.version)
                                         navController.navigateUp()
@@ -687,6 +687,33 @@ fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
     return false
 }
 
+// Avoid downloading an identical feed at each background check. A cached
+// response is used only when GitHub confirms it still matches the entity tag.
+private fun fetchReleaseFeed(context: Context): JSONArray {
+    val cache = context.getSharedPreferences("release_http_cache", Context.MODE_PRIVATE)
+    val snapshot = cache.all
+    val tag = snapshot["etag"] as? String
+    val body = snapshot["body"] as? String
+    val url = URL("https://api.github.com/repos/Grimmoir-Organization/Lunera/releases")
+    val connection = url.openConnection() as java.net.HttpURLConnection
+    try {
+        connection.connectTimeout = 15000
+        connection.readTimeout = 15000
+        connection.useCaches = false
+        if (tag != null && body != null) connection.setRequestProperty("If-None-Match", tag)
+        if (connection.responseCode == 304 && body != null) return JSONArray(body)
+        val json = connection.inputStream.bufferedReader().use { it.readText() }
+        val feed = JSONArray(json)
+        val next = connection.getHeaderField("ETag")
+        if (next != null && json.length < 512000) {
+            cache.edit().putString("etag", next).putString("body", json).apply()
+        }
+        return feed
+    } finally {
+        connection.disconnect()
+    }
+}
+
 // Finds the newest release eligible for the user's update preference.
 suspend fun checkForUpdate(
     context: Context,
@@ -695,10 +722,7 @@ suspend fun checkForUpdate(
 ) {
     withContext(Dispatchers.IO) {
         try {
-            val url = URL("https://api.github.com/repos/Grimmoir-Organization/Lunera/releases")
-            val releaseConnection = url.openConnection().apply { connectTimeout = 15000; readTimeout = 15000 }
-            val json = releaseConnection.getInputStream().bufferedReader().use { it.readText() }
-            val releases = JSONArray(json)
+            val releases = fetchReleaseFeed(context)
 
             val currentVersion = BuildConfig.VERSION_NAME
             val betaEnabled = getBetaUpdatesSetting(context)

@@ -16,6 +16,8 @@ object DownloadNotificationManager {
     private lateinit var notificationManager: NotificationManager
     private lateinit var appContext: Context
 
+    // Keep existing channel preferences. Suppress alerts on each update too,
+    // because Android retains sound choices on previously created channels.
     const val CHANNEL_ID = "download_progress_channel"
     private const val NOTIFICATION_ID = 5678
 
@@ -27,11 +29,12 @@ object DownloadNotificationManager {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 context.getString(R.string.download_progress_channel),
-                NotificationManager.IMPORTANCE_HIGH
+                NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = context.getString(R.string.download_progress_description)
                 setShowBadge(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
                 enableVibration(false)
                 enableLights(false)
             }
@@ -65,6 +68,8 @@ object DownloadNotificationManager {
 
     fun showDownloadFailed(version: String, errorMessage: String) {
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle(appContext.getString(R.string.update_failed))
             .setContentText(appContext.getString(R.string.failed_to_download_version, version))
@@ -72,7 +77,7 @@ object DownloadNotificationManager {
                 NotificationCompat.BigTextStyle()
                     .bigText(appContext.getString(R.string.failed_to_download_version_error, version, errorMessage))
             )
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .build()
@@ -89,6 +94,9 @@ object DownloadNotificationManager {
         val progressStyle = createProgressStyle(0)
 
         val builder = Notification.Builder(appContext, CHANNEL_ID)
+            .setOnlyAlertOnce(true)
+            .setGroup("lunera.silent.download")
+            .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
             .setSmallIcon(R.drawable.ic_launcher_foreground) // Your app icon
             .setContentTitle(appContext.getString(R.string.downloading_update))
             .setContentText(appContext.getString(R.string.version_file_size, version, fileSize))
@@ -109,6 +117,9 @@ object DownloadNotificationManager {
         val progressStyle = createProgressStyle(progress)
 
         val builder = Notification.Builder(appContext, CHANNEL_ID)
+            .setOnlyAlertOnce(true)
+            .setGroup("lunera.silent.download")
+            .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
             .setSmallIcon(R.drawable.ic_launcher_foreground) // Your app icon
             .setContentTitle(appContext.getString(R.string.downloading_update))
             .setContentText(appContext.getString(R.string.version_progress, version, progress))
@@ -149,6 +160,9 @@ object DownloadNotificationManager {
         val progressStyle = createProgressStyle(100)
 
         val builder = Notification.Builder(appContext, CHANNEL_ID)
+            .setOnlyAlertOnce(true)
+            .setGroup("lunera.silent.download")
+            .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
             .setSmallIcon(R.drawable.updated) // Checkmark icon when complete
             .setContentTitle(appContext.getString(R.string.update_ready))
             .setContentText(appContext.getString(R.string.tap_to_install_version, version))
@@ -205,12 +219,14 @@ object DownloadNotificationManager {
 
     private fun showDownloadStartingLegacy(version: String, fileSize: String) {
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(appContext.getString(R.string.downloading_update))
             .setContentText(appContext.getString(R.string.version_file_size, version, fileSize))
             .setProgress(100, 0, false)
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .build()
@@ -220,12 +236,14 @@ object DownloadNotificationManager {
 
     private fun updateDownloadProgressLegacy(progress: Int, version: String) {
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setSmallIcon(R.drawable.ic_launcher) // Your app icon
             .setContentTitle(appContext.getString(R.string.downloading_update))
             .setContentText(appContext.getString(R.string.version_progress, version, progress))
             .setProgress(100, progress, false)
             .setOngoing(progress < 100)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .build()
@@ -255,13 +273,15 @@ object DownloadNotificationManager {
         )
 
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setSmallIcon(R.drawable.updated) // Checkmark icon when complete
             .setContentTitle(appContext.getString(R.string.update_ready))
             .setContentText(appContext.getString(R.string.tap_to_install_version, version))
             .setProgress(0, 0, false)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .build()
