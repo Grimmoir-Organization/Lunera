@@ -119,7 +119,7 @@ The key routes are `settings/update` for preferences, `update` for available-rel
 
 ## Build
 
-Use a JDK 21 installation, Android SDK platform 37 and Build Tools 37.0.0. The app targets API 36 with minimum API 26. Set `ANDROID_HOME` or configure `sdk.dir` in untracked `local.properties`. The wrapper pins Gradle 9.8.2. The first build requires network access to resolve plugins and dependencies.
+Use a JDK 21 installation, Android SDK platforms 36 and 37.0 and Build Tools 36.0.0 and 37.0.0. The app targets API 36 with minimum API 26. Set `ANDROID_HOME` or configure `sdk.dir` in untracked `local.properties`. The wrapper pins Gradle 9.8.2. The first build requires network access to resolve plugins and dependencies.
 
 ```bash
 git clone --branch feature/lunera-2.1.7 https://github.com/Grimmoir-Organization/Lunera.git
