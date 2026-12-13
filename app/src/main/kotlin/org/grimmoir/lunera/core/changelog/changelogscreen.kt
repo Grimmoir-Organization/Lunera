@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 import org.grimmoir.lunera.BuildConfig
 import org.grimmoir.lunera.R
 import org.grimmoir.lunera.ui.ios.foundation.IosTheme
-import org.grimmoir.lunera.ui.screens.settings.SettingsPage
+import org.grimmoir.lunera.ui.screens.settings.UtilityPage
 import org.json.JSONObject
 
 private data class Group(val title: String, val icon: Int, val changes: List<String>)
@@ -88,7 +88,7 @@ fun ChangelogScreen(
         }
     }
     val colors = IosTheme.colors
-    SettingsPage(navController, title = "What's new", horizontalPadding = 16.dp) {
+    UtilityPage(navController, "What's new") {
         Column(Modifier.fillMaxWidth().background(colors.secondarySystemGroupedBackground,
             RoundedCornerShape(22.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Lunera ${BuildConfig.VERSION_NAME}", Modifier.semantics { heading() },
@@ -100,7 +100,7 @@ fun ChangelogScreen(
                 Changes(group)
             }
         }
-        Text("Previous versions", Modifier.padding(start = 8.dp, top = 24.dp, bottom = 10.dp)
+        Text("Previous versions", Modifier.padding(start = 8.dp, top = 8.dp)
             .semantics { heading() }, color = colors.label, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Column(Modifier.fillMaxWidth().background(colors.secondarySystemGroupedBackground, RoundedCornerShape(22.dp))) {
             previous.forEachIndexed { index, group ->
