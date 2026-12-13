@@ -26,8 +26,8 @@ fun UpdateSettings(navController: NavController, scrollBehavior: TopAppBarScroll
             IosSettingsGroup(items = listOf(
                 IosSettingsItem(icon = painterResource(R.drawable.download),
                     title = { Text("Update available · " + notice.version) },
-                    description = { Text(ReminderPolicy.label(notice.preview) + " · View and install") },
-                    onClick = { navController.navigate("update") })
+                    description = { Text(ReminderPolicy.label(notice.preview) + " · Update and install") },
+                    onClick = { InstallRequest.version.value = notice.version; navController.navigate("update") })
             ))
             Spacer(Modifier.height(16.dp))
         }

@@ -36,6 +36,7 @@ import org.json.JSONObject
 private data class Group(val title: String, val icon: Int, val changes: List<String>)
 
 private val previous = listOf(
+    Group("2.1.6", R.drawable.update, listOf("What’s new groups fixes and improvements by version and works offline.")),
     Group("2.1.5", R.drawable.update, listOf(
         "Download progress stays silent. Lunera checks for updates more often in the background.",
         "The reminder button now says Later.")),

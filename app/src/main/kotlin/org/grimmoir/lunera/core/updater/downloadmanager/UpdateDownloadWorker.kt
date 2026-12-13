@@ -26,6 +26,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
         DownloadNotificationManager.showDownloadStarting(version, fileSize)
 
         try {
+            require(apkUrl.startsWith("https://github.com/Grimmoir-Organization/Lunera/releases/download/") && apkUrl.endsWith(".apk"))
             val url = URL(apkUrl)
             require(url.protocol.equals("https", ignoreCase = true)) { "APK URL must be https" }
             val connection = url.openConnection() as HttpURLConnection
@@ -51,7 +52,6 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
                 downloadDir.mkdirs()
             }
 
-            require(apkUrl.startsWith("https://github.com/Grimmoir-Organization/Lunera/releases/download/") && apkUrl.endsWith(".apk"))
             val downloadFile = File(downloadDir, "$id.part.apk")
 
             connection.inputStream.use { inputStream ->
@@ -90,21 +90,12 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             }
             connection.disconnect()
 
-            @Suppress("DEPRECATION")
-            val valid = runCatching {
-                val pm = context.packageManager
-                val flags = android.content.pm.PackageManager.GET_SIGNATURES
-                val installed = pm.getPackageInfo(context.packageName, flags)
-                val incoming = requireNotNull(pm.getPackageArchiveInfo(downloadFile.path, flags))
-                val signers = requireNotNull(installed.signatures)
-                incoming.packageName == installed.packageName && incoming.versionCode > installed.versionCode &&
-                    signers.isNotEmpty() && signers.toSet() == incoming.signatures?.toSet()
-            }.getOrDefault(false)
+            val valid = validUpdate(context, downloadFile, version)
             if (!valid) {
                 downloadFile.delete()
                 error("Build or signature mismatch. Download rejected.")
             }
-            val finalFile = File(downloadDir, "lunera.apk")
+            val finalFile = File(downloadDir, "$id.apk")
             check(downloadFile.renameTo(finalFile))
             DownloadNotificationManager.showDownloadComplete(version, finalFile.absolutePath)
 
@@ -123,3 +114,15 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
         }
     }
 }
+
+@Suppress("DEPRECATION")
+internal fun validUpdate(context: Context, file: File, version: String): Boolean = runCatching {
+    val pm = context.packageManager
+    val flags = android.content.pm.PackageManager.GET_SIGNATURES
+    val installed = pm.getPackageInfo(context.packageName, flags)
+    val incoming = requireNotNull(pm.getPackageArchiveInfo(file.path, flags))
+    val signers = requireNotNull(installed.signatures)
+    incoming.packageName == installed.packageName && incoming.versionCode > installed.versionCode &&
+        org.grimmoir.lunera.core.updater.InstallPolicy.matchesVersion(version, incoming.versionName) &&
+        signers.isNotEmpty() && signers.toSet() == incoming.signatures?.toSet()
+}.getOrDefault(false)

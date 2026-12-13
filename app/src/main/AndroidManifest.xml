@@ -65,6 +65,8 @@
             android:required="false" />
 
         <activity
+            android:name=".core.updater.UpdateActionActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay" />
+        <activity
             android:name=".ui.screens.CrashActivity"
             android:exported="false"
             android:theme="@style/Theme.Lunera"

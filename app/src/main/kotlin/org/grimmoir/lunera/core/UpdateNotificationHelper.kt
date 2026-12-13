@@ -41,6 +41,8 @@ object UpdateNotificationHelper {
         val open = Intent(context, MainActivity::class.java).setAction(UpdateReminders.OPEN)
             .putExtra("version", versionName)
         val pending = PendingIntent.getActivity(context, NOTIFICATION_ID, open, flags)
+        val update = PendingIntent.getActivity(context, NOTIFICATION_ID,
+            Intent(context, UpdateActionActivity::class.java).putExtra("version", versionName), flags)
         val later = PendingIntent.getBroadcast(context, NOTIFICATION_ID,
             Intent(context, SnoozeUpdateReceiver::class.java).putExtra("version", versionName), flags)
 
@@ -49,7 +51,7 @@ object UpdateNotificationHelper {
             .setContentTitle("Lunera $versionName")
             .setContentText(ReminderPolicy.label(preview) + " available")
             .addAction(0, "Later", later)
-            .addAction(0, "Update", pending)
+            .addAction(0, "Update", update)
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()

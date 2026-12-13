@@ -175,8 +175,8 @@ fun UpdatePrompt(nav: NavHostController, route: String?) {
         } },
         confirmButton = { androidx.compose.material3.Button(onClick = {
             UpdateReminders.review(c, release.version)
-            startUpdateDownload(c, release)
+            InstallRequest.version.value = release.version
             nav.navigate("update") { launchSingleTop = true }
-        }) { androidx.compose.material3.Text("Install") } }
+        }) { androidx.compose.material3.Text("Update") } }
     )
 }

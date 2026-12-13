@@ -19,7 +19,13 @@ import org.grimmoir.lunera.ui.component.SymbolIcon
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tencent.mmkv.MMKV
 import timber.log.Timber
 import androidx.compose.foundation.background
@@ -72,7 +78,6 @@ import androidx.compose.ui.layout.ContentScale
 import org.grimmoir.lunera.core.updater.downloadmanager.UpdateDownloadWorker
 import org.grimmoir.lunera.core.updater.downloadmanager.DownloadNotificationManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -137,7 +142,7 @@ fun UpdateScreen(navController: NavHostController) {
     }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf<LuneraUpdateStatus>(LuneraUpdateStatus.NoUpdate(BuildConfig.VERSION_NAME)) }
+    var status by remember { mutableStateOf<LuneraUpdateStatus>(LuneraUpdateStatus.Checking) }
     var isDownloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf(0f) }
     var isDownloadComplete by remember { mutableStateOf(false) }
@@ -151,55 +156,103 @@ fun UpdateScreen(navController: NavHostController) {
         DownloadNotificationManager.initialize(context)
     }
 
-    // Observe WorkManager for download progress
-    LaunchedEffect((status as? LuneraUpdateStatus.Available)?.version) {
-        WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWorkFlow("update_download")
-            .collect { workInfos ->
-                val workInfo = workInfos.firstOrNull() ?: return@collect
-
-                when (workInfo.state) {
-                    WorkInfo.State.RUNNING -> {
-                        isDownloading = true
-                        downloadProgress = workInfo.progress.getFloat("progress", 0f)
-                    }
-                    WorkInfo.State.SUCCEEDED -> {
-                        isDownloading = false
-                        isDownloadComplete = workInfo.outputData.getString("installed") == BuildConfig.VERSION_NAME &&
-                            workInfo.outputData.getString("version") == (status as? LuneraUpdateStatus.Available)?.version
-                        val filePath = workInfo.outputData.getString("file_path")
-                        if (filePath != null) {
-                            downloadedFile = File(filePath)
-                        }
-                    }
-                    WorkInfo.State.FAILED -> {
-                        isDownloading = false
-                        scope.launch {
-                            snackbarHostState.showSnackbar(context.getString(R.string.download_failed))
-                        }
-                    }
-                    WorkInfo.State.CANCELLED -> {
-                        isDownloading = false
-                        downloadProgress = 0f
-                    }
-                    else -> {}
-                }
-            }
+    val release = status as? LuneraUpdateStatus.Available
+    val requested by InstallRequest.version.collectAsStateWithLifecycle()
+    var target by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var readyId by remember { mutableStateOf<String?>(null) }
+    var waitingForPermission by rememberSaveable { mutableStateOf(false) }
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        waitingForPermission = false
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            target = null
+            scope.launch { snackbarHostState.showSnackbar("Allow installs from Lunera to continue.") }
+        }
     }
 
-    LaunchedEffect(isDownloadComplete, downloadedFile) {
-        if (isDownloadComplete && downloadedFile?.exists() == false) {
+    // Reuse a verified download on retry. A historical success cannot start an install.
+    LaunchedEffect(release?.version, activeId) {
+        val version = release?.version ?: return@LaunchedEffect
+        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("update_download").collect { jobs ->
+            val id = activeId
+            val work = if (id != null) jobs.find { it.id.toString() == id }
+                else jobs.find { !it.state.isFinished && "release:$version" in it.tags }
+                    ?: jobs.find { it.outputData.getString("version") == version }
+            if (work == null) return@collect
+            isDownloading = !work.state.isFinished
+            downloadProgress = work.progress.getFloat("progress", 0f)
+            val file = work.outputData.getString("file_path")?.let { File(it) }
+            isDownloadComplete = work.state == WorkInfo.State.SUCCEEDED &&
+                work.outputData.getString("installed") == BuildConfig.VERSION_NAME &&
+                work.outputData.getString("version") == version && file?.isFile == true
+            downloadedFile = if (isDownloadComplete) file else null
+            readyId = if (isDownloadComplete) work.id.toString() else null
+            if (id != null && work.state.isFinished && !isDownloadComplete) {
+                target = null
+                activeId = null
+                if (work.state != WorkInfo.State.CANCELLED) {
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.download_failed)) }
+                }
+            }
+        }
+    }
+
+    fun begin(update: LuneraUpdateStatus.Available) {
+        if (target != null) return
+        target = update.version
+        if (isDownloadComplete && downloadedFile?.isFile == true && readyId != null) {
+            activeId = readyId
+        } else {
             isDownloadComplete = false
-            downloadedFile = null
-            downloadProgress = 0f
+            readyId = null
+            activeId = startUpdateDownload(context, update)
+            isDownloading = true
+        }
+    }
+
+    LaunchedEffect(target, activeId, readyId, lifecycle, waitingForPermission, release?.version) {
+        if (!InstallPolicy.canOpen(target, release?.version, activeId, readyId,
+                lifecycle == Lifecycle.State.RESUMED, waitingForPermission)) return@LaunchedEffect
+        try {
+            val file = requireNotNull(downloadedFile).also { check(it.isFile) }
+            val expected = requireNotNull(target)
+            val valid = withContext(Dispatchers.IO) {
+                org.grimmoir.lunera.core.updater.downloadmanager.validUpdate(context, file, expected)
+            }
+            if (!valid) {
+                target = null
+                isDownloadComplete = false
+                readyId = null
+                scope.launch { snackbarHostState.showSnackbar("Update verification failed. Download again.") }
+                return@LaunchedEffect
+            }
+            if (!context.packageManager.canRequestPackageInstalls()) {
+                waitingForPermission = true
+                permission.launch(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")))
+                return@LaunchedEffect
+            }
+            // Consume before leaving the activity so Cancel and resume cannot reopen Android.
+            target = null
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", file)
+            context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+            DownloadNotificationManager.cancelNotification()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            target = null
+            waitingForPermission = false
+            scope.launch { snackbarHostState.showSnackbar("Couldn’t open the installer. Try again.") }
         }
     }
 
     fun triggerUpdateCheck() {
         status = LuneraUpdateStatus.Checking
         scope.launch {
-            // Keep the checking state visible before starting the request.
-            delay(1000L)
             checkForUpdate(
                 context = context,
                 onSuccess = { tag, isAvailable, changelog, size, date, description, imageUrl, apkUrl, preview ->
@@ -228,8 +281,26 @@ fun UpdateScreen(navController: NavHostController) {
         }
     }
 
-    LaunchedEffect(Unit) {
-        triggerUpdateCheck()
+    LaunchedEffect(Unit) { triggerUpdateCheck() }
+
+    // Transfer a tap to this navigation entry immediately, even during a slow check.
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(requested) {
+        val tag = requested ?: return@LaunchedEffect
+        if (InstallRequest.version.compareAndSet(tag, null)) pending = tag
+    }
+    LaunchedEffect(pending, status) {
+        if (status is LuneraUpdateStatus.Checking) return@LaunchedEffect
+        if (target != null && target != release?.version) {
+            target = null
+            activeId = null
+            readyId = null
+            isDownloadComplete = false
+            isDownloading = false
+        }
+        val tag = pending ?: return@LaunchedEffect
+        pending = null
+        if (release != null && release.version == tag) begin(release)
     }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -312,41 +383,16 @@ fun UpdateScreen(navController: NavHostController) {
                                     enabled = !isDownloading
                                 )
                                 AnimatedActionButton(
-                                    text = if (isDownloading) "Cancel · ${(downloadProgress * 100).toInt()}%" else if (isDownloadComplete) stringResource(R.string.install) else stringResource(R.string.update_available),
+                                    text = if (isDownloading) "Cancel · ${(downloadProgress * 100).toInt()}%" else if (isDownloadComplete) "Install" else "Update",
                                     onClick = {
                                         if (isDownloading) {
+                                            target = null
+                                            activeId = null
                                             WorkManager.getInstance(context).cancelUniqueWork("update_download")
                                             isDownloading = false
                                             downloadProgress = 0f
-                                        } else if (isDownloadComplete) {
-                                            val file = downloadedFile
-                                            if (file == null || !file.exists()) {
-                                                isDownloadComplete = false
-                                                downloadedFile = null
-                                                downloadProgress = 0f
-                                                return@AnimatedActionButton
-                                            }
-                                            file.let { f ->
-                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                                    if (!context.packageManager.canRequestPackageInstalls()) {
-                                                        val intent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                                                            data = Uri.parse("package:${context.packageName}")
-                                                        }
-                                                        context.startActivity(intent)
-                                                        return@let
-                                                    }
-                                                }
-                                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", file)
-                                                val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(uri, "application/vnd.android.package-archive")
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                }
-                                                ContextCompat.startActivity(context, installIntent, null)
-                                            }
                                         } else {
-                                            startUpdateDownload(context, currentStatus)
-                                            isDownloading = true
+                                            begin(currentStatus)
                                         }
                                     },
                                     modifier = Modifier.weight(1f),
@@ -565,12 +611,14 @@ fun UpdateScreen(navController: NavHostController) {
 }
 
 
-internal fun startUpdateDownload(context: Context, release: LuneraUpdateStatus.Available) {
+internal fun startUpdateDownload(context: Context, release: LuneraUpdateStatus.Available): String {
     val request = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
         .setInputData(workDataOf("apk_url" to requireNotNull(release.apkUrl), "version" to release.version, "file_size" to release.size))
         .addTag("update_download")
+        .addTag("release:${release.version}")
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork("update_download", ExistingWorkPolicy.REPLACE, request)
+    return request.id.toString()
 }
 
 const val PREFS_NAME = "settings"
