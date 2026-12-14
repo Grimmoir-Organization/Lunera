@@ -1,4 +1,6 @@
-# Publishing Lunera previews
+# Publishing Lunera
+
+## Preview
 
 The release source is the verified commit on `develop`. The shared publication branch is `preview/publish`. Only the latter receives a `preview.json` file. The stable branch stays separate.
 
@@ -9,3 +11,11 @@ The release source is the verified commit on `develop`. The shared publication b
 5. Check the Actions run, tag target, public release digest and in-app discovery. A GitHub release is visible to the next eligible app check. The workflow sends no messages to phones.
 
 If publication fails, inspect the run before retrying. Avoid overwriting a published tag. The [legacy rollback notes](ROLLBACK.md) apply only to the 1.x baseline. Use a higher signed patch to correct a 2.x release. Never upload a signing archive, password or local configuration.
+
+## Stable promotion
+
+1. Confirm the tag points to the reviewed source, the signed APK matches the preview checksum, and the package and certificate match the preceding 2.x release. Check a clean launch and an upgrade before promotion.
+2. Bring the tagged source and reviewed documentation to `main`. Keep `preview.json` on the publication branch. Preserve the tag and the signed APK so preview users stay on the same build.
+3. Where the downloadable changelog mentions the preview channel, change only its description to the stable label. The APK reads the version prefix and section list for offline notes. Keep the bundled file in the source tree identical to the signed artifact.
+4. Edit the existing GitHub release, clear the pre-release flag and mark it latest. Include the migration warning for users on the older signing key.
+5. Verify the latest endpoint, version, SHA-256, download link and release feed. Users already on the promoted build should see no pending upgrade.
