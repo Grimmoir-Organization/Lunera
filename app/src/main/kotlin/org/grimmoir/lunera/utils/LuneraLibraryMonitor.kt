@@ -19,6 +19,10 @@ object LuneraLibraryMonitor {
     private var started = false
     private val watched = mutableSetOf<android.net.Uri>()
     private val observers = mutableListOf<ContentObserver>()
+    // Null until this process has had a chance to reconcile MediaStore with Room.
+    private val firstRefresh = MutableStateFlow<Boolean?>(null)
+    val initialScan = firstRefresh.asStateFlow()
+
     fun request() { requests.trySend(Unit) }
     @OptIn(FlowPreview::class)
     @Synchronized fun start(context: Context) {
@@ -52,7 +56,11 @@ object LuneraLibraryMonitor {
                         val db = EntryPointAccessors.fromApplication(app, LuneraLibraryAccess::class.java).database()
                         lastScanAt = android.os.SystemClock.elapsedRealtime()
                         LocalAudioScanner.scanAndInsert(app, db)
-                    }.onFailure { if (it is CancellationException) throw it }
+                    }.onSuccess { firstRefresh.value = true }
+                        .onFailure {
+                            if (it is CancellationException) throw it
+                            firstRefresh.compareAndSet(null, false)
+                        }
                 }
             }
         }

@@ -107,7 +107,7 @@ private fun sortAlbumsByArtistGraph(albums: List<Album>): List<Album> {
 }
 
 @Dao
-interface DatabaseDao {
+interface DatabaseDao : LibraryDeletes {
     @Transaction
     @Query("SELECT * FROM song WHERE inLibrary IS NOT NULL ORDER BY rowId")
     fun songsByRowIdAsc(): Flow<List<Song>>
@@ -1954,38 +1954,6 @@ interface DatabaseDao {
     @Upsert
     fun upsert(song: SongEntity)
 
-    @Delete
-    fun delete(song: SongEntity)
-
-    @Delete
-    fun delete(songArtistMap: SongArtistMap)
-
-    @Delete
-    fun delete(artist: ArtistEntity)
-
-    @Delete
-    fun delete(album: AlbumEntity)
-
-    @Delete
-    fun delete(albumArtistMap: AlbumArtistMap)
-
-    @Delete
-    fun delete(playlist: PlaylistEntity)
-
-    @Delete
-    fun delete(playlistSongMap: PlaylistSongMap)
-
-    @Query("DELETE FROM playlist WHERE browseId = :browseId")
-    fun deletePlaylistById(browseId: String)
-
-    @Delete
-    fun delete(lyrics: LyricsEntity)
-
-    @Delete
-    fun delete(searchHistory: SearchHistory)
-
-    @Delete
-    fun delete(event: Event)
 
     @Transaction
     @Query("SELECT * FROM playlist_song_map WHERE songId = :songId")

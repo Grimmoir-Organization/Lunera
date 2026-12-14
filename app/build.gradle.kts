@@ -340,6 +340,9 @@ dependencies {
     implementation(libs.jsoup)
     ksp(libs.hilt.compiler)
 
+    implementation(project(":core:playback"))
+    implementation(project(":feature:library"))
+    implementation(project(":feature:updates"))
     implementation(project(":innertube"))
     implementation(project(":lyrics"))
     implementation(project(":integrations"))

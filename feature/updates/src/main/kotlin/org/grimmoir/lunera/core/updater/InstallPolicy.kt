@@ -1,6 +1,6 @@
 package org.grimmoir.lunera.core.updater
 
-internal object InstallPolicy {
+object InstallPolicy {
     fun canOpen(requested: String?, offered: String?, job: String?, ready: String?,
                 resumed: Boolean, awaitingPermission: Boolean): Boolean =
         resumed && !awaitingPermission && !requested.isNullOrBlank() && requested == offered &&

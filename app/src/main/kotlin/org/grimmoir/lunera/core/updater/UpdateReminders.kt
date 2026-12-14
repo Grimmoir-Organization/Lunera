@@ -16,14 +16,6 @@ import org.grimmoir.lunera.BuildConfig
 import org.grimmoir.lunera.core.UpdateNotificationHelper
 import org.grimmoir.lunera.core.updater.LuneraUpdateStatus.Available
 
-object ReminderPolicy {
-    const val CHECK_MINUTES = 15L
-    const val DAY = 86_400_000L
-    fun label(preview: Boolean) = if (preview) "Pre-release" else "Stable release"
-    fun eligible(tag: String, preview: Boolean, previews: Boolean, snoozed: String?, until: Long, now: Long) =
-        (!preview || previews) && (snoozed != tag || now >= until)
-}
-
 object UpdateReminders {
     const val OPEN = "org.grimmoir.lunera.OPEN_UPDATE"
     private const val PERIODIC = "release-check"

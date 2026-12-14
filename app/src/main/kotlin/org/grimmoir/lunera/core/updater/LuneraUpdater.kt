@@ -163,6 +163,22 @@ fun UpdateScreen(navController: NavHostController) {
     var readyId by remember { mutableStateOf<String?>(null) }
     var waitingForPermission by rememberSaveable { mutableStateOf(false) }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    var installing by remember { mutableStateOf(false) }
+    val confirmation by SessionInstaller.confirmation.collectAsStateWithLifecycle()
+    val installError by SessionInstaller.error.collectAsStateWithLifecycle()
+    LaunchedEffect(confirmation, lifecycle) {
+        val prompt = confirmation ?: return@LaunchedEffect
+        if (lifecycle == Lifecycle.State.RESUMED && SessionInstaller.confirmation.compareAndSet(prompt, null)) {
+            runCatching { context.startActivity(prompt) }.onFailure {
+                SessionInstaller.error.value = "Couldn’t open Android’s installer. Retry installation."
+            }
+        }
+    }
+    LaunchedEffect(installError) {
+        val message = installError ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        SessionInstaller.error.compareAndSet(message, null)
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         waitingForPermission = false
         if (!context.packageManager.canRequestPackageInstalls()) {
@@ -199,7 +215,7 @@ fun UpdateScreen(navController: NavHostController) {
     }
 
     fun begin(update: LuneraUpdateStatus.Available) {
-        if (target != null) return
+        if (target != null || installing) return
         target = update.version
         if (isDownloadComplete && downloadedFile?.isFile == true && readyId != null) {
             activeId = readyId
@@ -233,13 +249,13 @@ fun UpdateScreen(navController: NavHostController) {
                     Uri.parse("package:${context.packageName}")))
                 return@LaunchedEffect
             }
-            // Consume before leaving the activity so Cancel and resume cannot reopen Android.
-            target = null
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", file)
-            context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            })
+            installing = true
+            try {
+                SessionInstaller.install(context, file)
+                target = null
+            } finally {
+                installing = false
+            }
             DownloadNotificationManager.cancelNotification()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -383,7 +399,7 @@ fun UpdateScreen(navController: NavHostController) {
                                     enabled = !isDownloading
                                 )
                                 AnimatedActionButton(
-                                    text = if (isDownloading) "Cancel · ${(downloadProgress * 100).toInt()}%" else if (isDownloadComplete) "Install" else "Update",
+                                    text = if (installing) "Preparing…" else if (isDownloading) "Cancel · ${(downloadProgress * 100).toInt()}%" else if (isDownloadComplete) "Install" else "Update",
                                     onClick = {
                                         if (isDownloading) {
                                             target = null
@@ -707,32 +723,6 @@ private fun formatGitHubDate(githubDate: String): String = try {
     dateTime.format(displayFormatter)
 } catch (e: Exception) {
     githubDate
-}
-
-fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
-    val latestVersionClean = latestVersion.removePrefix("Create-").substringBefore("-").removePrefix("b").removePrefix("v")
-    val currentVersionClean = currentVersion.removePrefix("b").removePrefix("v")
-
-    val latestParts = latestVersionClean.split(".").map { it.toIntOrNull() ?: 0 }
-    val currentParts = currentVersionClean.split(".").map { it.toIntOrNull() ?: 0 }
-
-    for (i in 0 until maxOf(latestParts.size, currentParts.size)) {
-        val latest = latestParts.getOrElse(i) { 0 }
-        val current = currentParts.getOrElse(i) { 0 }
-        when {
-            latest > current -> return true
-            latest < current -> return false
-        }
-    }
-
-    // For equal version numbers, prefer stable over beta.
-    if (latestVersionClean == currentVersionClean) {
-        val latestIsBeta = latestVersion.startsWith("b")
-        val currentIsBeta = currentVersion.startsWith("b")
-        if (currentIsBeta && !latestIsBeta) return true
-    }
-
-    return false
 }
 
 // Avoid downloading an identical feed at each background check. A cached

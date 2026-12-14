@@ -507,8 +507,6 @@ class MusicService :
     private var isAudioEffectSessionOpened = false
     private var loudnessEnhancer: LoudnessEnhancer? = null
 
-    private var lastPlaybackSpeed = 1.0f
-    private var discordUpdateJob: kotlinx.coroutines.Job? = null
 
 
     private var listenBrainzEnabled = false
@@ -573,15 +571,6 @@ class MusicService :
                 Intent.ACTION_SCREEN_OFF -> {
                     if (!player.isPlaying) {
                         scope.launch(Dispatchers.IO) {
-                        }
-                    }
-                }
-                Intent.ACTION_SCREEN_ON -> {
-                    if (player.isPlaying) {
-                        scope.launch {
-                            currentSong.value?.let { song ->
-                                updateDiscordRPC(song)
-                            }
                         }
                     }
                 }
@@ -845,7 +834,6 @@ class MusicService :
         connectivityObserver = NetworkConnectivityObserver(this)
 
         val screenStateFilter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
         }
         registerReceiver(screenStateReceiver, screenStateFilter)
@@ -883,14 +871,6 @@ class MusicService :
                 if (player.isPlaying) audioResources.acquireWifiLock() else audioResources.releaseWifiLock()
                 if (isConnected && waitingForNetworkConnection.value) {
                     errorRecovery.triggerRetry()
-                }
-                if (isConnected && false && player.isPlaying) {
-                    val mediaId = player.currentMetadata?.id
-                    if (mediaId != null) {
-                        database.song(mediaId).first()?.let { song ->
-                            updateDiscordRPC(song)
-                        }
-                    }
                 }
             }
         }
@@ -2684,11 +2664,9 @@ class MusicService :
         }
         djEngine.onTrackChanged(player, mediaItem?.mediaId)
 
-        lastPlaybackSpeed = -1.0f // force update song
 
         audioEffects.setupLoudnessEnhancer()
 
-        discordUpdateJob?.cancel()
 
 
         syncCastForMediaItem(mediaItem)
@@ -2714,7 +2692,7 @@ class MusicService :
     private fun loadMoreQueueIfNeeded(reason: Int) {
         val shouldLoadMore = cachedAutoLoadMore &&
             reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT &&
-            remainingInPlayOrder(LOAD_MORE_LOOKAHEAD) <= LOAD_MORE_LOOKAHEAD &&
+            remainingInPlayOrder(player, LOAD_MORE_LOOKAHEAD) <= LOAD_MORE_LOOKAHEAD &&
             currentQueue.hasNextPage() &&
             !(cachedDisableLoadMoreWhenRepeatAll && player.repeatMode == REPEAT_MODE_ALL)
         if (!shouldLoadMore) return
@@ -2933,20 +2911,6 @@ class MusicService :
         }
     }
 
-    /** Counts upcoming items in playback order, stopping once there are more than [limit]. */
-    private fun remainingInPlayOrder(limit: Int): Int {
-        val timeline = player.currentTimeline
-        if (timeline.isEmpty) return 0
-        val shuffled = player.shuffleModeEnabled
-        var index = player.currentMediaItemIndex
-        var remaining = 0
-        while (remaining <= limit) {
-            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, shuffled)
-            if (index == C.INDEX_UNSET) break
-            remaining++
-        }
-        return remaining
-    }
 
     /** Keeps the current item first and can shuffle original and added items separately. */
     private fun applyShuffleOrder(
@@ -2969,19 +2933,6 @@ class MusicService :
         val defaultParameters = playbackParameters.speed == 1f && playbackParameters.pitch == 1f
         player.setOffloadEnabled(cachedOffloadEnabled && defaultParameters)
 
-        if (playbackParameters.speed != lastPlaybackSpeed) {
-            lastPlaybackSpeed = playbackParameters.speed
-            discordUpdateJob?.cancel()
-
-            discordUpdateJob = scope.launch {
-                delay(1000)
-                if (player.playWhenReady && player.playbackState == Player.STATE_READY) {
-                    currentSong.value?.let { song ->
-                        updateDiscordRPC(song)
-                    }
-                }
-            }
-        }
     }
 
     /** Add HTTP, network, retry, source, and cause details to playback error logs. */
@@ -3351,9 +3302,6 @@ class MusicService :
 
     private val losslessStallGuard = LosslessStallGuard()
 
-    private fun updateDiscordRPC(song: Song, showFeedback: Boolean = false) {
-        // Remote presence was removed from Lunera.
-    }
 
     /** Provider preferences that require resolving the queue again. */
     private fun streamSourcePreferences(prefs: androidx.datastore.preferences.core.Preferences): List<String> = listOf(
@@ -3804,7 +3752,6 @@ class MusicService :
         player.removeListener(this)
         player.removeListener(sleepTimer)
         releasePlaybackPlayer(player)
-        discordUpdateJob?.cancel()
         scope.cancel()
         super.onDestroy()
     }

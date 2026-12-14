@@ -1,7 +1,7 @@
 package org.grimmoir.lunera.ui.screens.library
 
 /** Paths include the storage volume. Only All Songs consumes this projection. */
-internal object AllSongsPolicy {
+object AllSongsPolicy {
     fun <T> filter(sorted: List<T>, folders: Map<String, List<String>>, excluded: Set<String>, id: (T) -> String): List<T> {
         if (excluded.isEmpty()) return sorted
         // Do not briefly expose excluded tracks before the index has been restored.

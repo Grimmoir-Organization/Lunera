@@ -1,0 +1,45 @@
+name: Publish signed Lunera preview
+on:
+  push:
+    branches: [preview/publish]
+    paths: [preview.json]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify signed release payload and publish as a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/contents/preview.json?ref=$GITHUB_SHA" --jq .content | base64 -d >manifest.json
+          target=$(jq -er '.source' manifest.json)
+          digest=$(jq -er '.sha256' manifest.json)
+          [[ "$target" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^[0-9a-f]{64}$ ]]
+          test "$target" = "$(gh api "repos/$GH_REPO/git/ref/heads/develop" --jq .object.sha)"
+          gh api "repos/$GH_REPO/contents/changelog.json?ref=$target" --jq .content | base64 -d >changelog.json
+          version=$(jq -er '.version' manifest.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api "repos/$GH_REPO/contents/version.properties?ref=$target" --jq .content | base64 -d >version.properties
+          test "$version" = "$(awk -F= '/^VERSION_(MAJOR|MINOR|PATCH)=/{print $2}' version.properties | paste -sd .)"
+          apk="Lunera-$version.apk"
+          jq -er '.parts[]' manifest.json >parts
+          while read -r part; do
+            [[ "$part" =~ ^[0-9a-f]{40}$ ]]
+            gh api "repos/$GH_REPO/git/blobs/$part" -H 'Accept: application/vnd.github.raw+json' >>"$apk" < /dev/null
+          done <parts
+          echo "$digest  $apk" | sha256sum -c -
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs "$apk" >cert.txt
+          grep -F 'certificate SHA-256 digest: 54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640' cert.txt
+          "$(dirname "$tools")/aapt2" dump badging "$apk" >badging.txt
+          grep -F "package: name='org.grimmoir.lunera'" badging.txt | grep -F "versionName='$version'"
+          unzip -p "$apk" assets/changelog.json | cmp - changelog.json
+          jq -r '.changelog[] | "## " + .title, (.items[] | "- " + .), ""' changelog.json >notes.md
+          echo "SHA-256 $digest" >>notes.md
+          gh release create "v$version" "$apk" changelog.json --prerelease --latest=false --target "$target" --title "Lunera $version Preview" --notes-file notes.md

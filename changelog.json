@@ -1,8 +1,9 @@
 {
-  "description": "Lunera 2.1.7 · Pre-release",
+  "description": "Lunera 2.1.8 · Pre-release",
   "image": "",
   "changelog": [
-    {"title":"Improved","items":["Tap Update once to download, verify and open the Android installer.","If Android asks for permission to install apps, Lunera continues when you grant it."]},
-    {"title":"Fixed","items":["Canceling the installer leaves the verified download ready to retry."]}
+    {"title":"Fixed","items":["All Songs no longer shows an empty library while saved tracks are loading."]},
+    {"title":"Updates","items":["Eligible Android devices can finish a verified update with fewer prompts. Android may still ask for approval."]},
+    {"title":"Maintenance","items":["Removed unused download code and unnecessary playback tasks."]}
   ]
 }

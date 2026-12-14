@@ -1,37 +1,11 @@
-# Repository setup and publishing
+# Publishing Lunera previews
 
-Target repository: https://github.com/Grimmoir-Organization/Lunera
+The release source is the verified commit on `develop`. The shared publication branch is `preview/publish`. Only the latter receives a `preview.json` file. The stable branch stays separate.
 
-## GitHub About
+1. Run the checks in the [README](../README.md). Build the universal FOSS release and sign it outside the repository with the existing 2.x identity. Verify the version, package, certificate and bundled changelog.
+2. Upload only the signed APK bytes in ordered chunks using the GitHub Git Blobs API with base64 encoding. Keep the resulting Git blob IDs in order. Use 2,880,000 bytes per chunk and a shorter final chunk. The workflow needs the blobs to remain readable until the release finishes.
+3. Refresh the [workflow](../.github/workflows/publish-preview.yml) on the publication branch if needed. Commit the manifest as a separate change to that branch. Its fields are `source` (full develop commit SHA), `version` (numeric version without v), `sha256` (APK hex digest) and `parts` (ordered blob IDs).
+4. The workflow requires contents write access. It verifies the develop head, version, SHA-256, signing certificate, package ID and changelog before publishing the signed APK and changelog as a pre-release. It never promotes a stable build.
+5. Check the Actions run, tag target, public release digest and in-app discovery. A GitHub release is visible to the next eligible app check. The workflow sends no messages to phones.
 
-Description: Local Android music player with folder browsing, synchronized lyrics, a sleep timer and customizable player layouts. A Grimmoir Organization project.
-
-Topics: lunera, android, kotlin, music-player, local-music, offline-music, lyrics, sleep-timer, apk, gplv3, grimmoir-organization
-
-Website: https://github.com/Grimmoir-Organization/Lunera/releases
-
-## Upload source
-
-Extract Lunera-public-repo.zip and put the CONTENTS of its Lunera folder at the repository root. Keep README.md and assets/ together. The supplied files include the complete regular-app source and required modules; APKs belong in release assets.
-
-If reusing a private repository, review its existing tracked files and history for signing keys or credentials before changing visibility. The supplied clean ZIP contains no signing keys or credentials. Preserve the private keystore and local.properties in your local checkout; do not commit them.
-
-The supplied .gitignore excludes old downloads/report exports. Existing tracked artifacts must also be removed from Git's index if they are already in the repository; copying a clean ZIP alone does not remove old tracked files. Keep docs/ROLLBACK.md and this docs/PUBLISHING.md.
-
-## Create the 1.8.3 release
-
-1. Commit and push this source snapshot to the chosen branch.
-2. Create and push tag v1.8.3 against that commit. If the tag already exists, inspect it first; do not force-move a published tag.
-3. On GitHub choose Releases > Draft a new release and select v1.8.3.
-4. Title: Lunera 1.8.3. Paste RELEASE_NOTES.md from the release-files bundle into the description.
-5. Attach Lunera-1.8.3.apk, Lunera-1.8.3-source.zip, changelog.json and SHA256SUMS.txt from that bundle.
-6. Review the known Android 15 X-button crash and downgrade limitation. This is a rollback baseline, not a newly validated stable release.
-7. Save as draft while reviewing. Publish when ready and choose its latest/pre-release status deliberately.
-
-GitHub's automatic Source code archives now contain the actual project because this is the application's public source repository.
-
-The optional PowerShell script in the release bundle creates a DRAFT release only and requires an existing remote tag plus an authenticated GitHub CLI. It never publishes automatically.
-
-## Validation scope
-
-This packaging operation preserves original 1.8.3 runtime source/resources and its original signed APK. It does not rebuild or retest the app. Historical 1.8.3 build results apply to that original build. Runtime-file identity and APK checksums are verified in this package.
+If publication fails, inspect the run before retrying. Avoid overwriting a published tag. The [legacy rollback notes](ROLLBACK.md) apply only to the 1.x baseline. Use a higher signed patch to correct a 2.x release. Never upload a signing archive, password or local configuration.

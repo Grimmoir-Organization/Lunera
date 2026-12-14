@@ -20,6 +20,9 @@ import org.grimmoir.lunera.constants.LocalSongSortTypeKey
 import org.grimmoir.lunera.constants.LocalSongSortDescendingKey
 import org.grimmoir.lunera.constants.SongSortType
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.shareIn
+import org.grimmoir.lunera.utils.LuneraLibraryMonitor
 import kotlinx.coroutines.flow.map
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,31 +42,42 @@ class LocalMusicViewModel @Inject constructor(
 
     init { viewModelScope.launch { LocalFolderIndex.restore(context) } }
 
-    val songs: StateFlow<List<Song>> = database.localSongsByNameAsc()
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val snapshots = LuneraLibraryMonitor.initialScan.flatMapLatest { scan ->
+        database.localSongsByNameAsc().map { scan to it }
+    }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+
+    val songs: StateFlow<List<Song>> = snapshots.map { it.second }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val sortOrder = context.dataStore.data.map { prefs ->
         val type = runCatching { SongSortType.valueOf(prefs[LocalSongSortTypeKey].orEmpty()) }.getOrDefault(SongSortType.NAME)
         type to (prefs[LocalSongSortDescendingKey] ?: false)
     }.distinctUntilChanged()
-    val sortedSongs = combine(songs, sortOrder) { rows, (type, descending) ->
+    // Do not feed an artificial empty list into the first rendered library.
+    // A completed scan starts a fresh query so a queued pre-scan result cannot
+    // briefly replace a populated library with the folder setup prompt.
+    private val sortedSongs = snapshots.combine(sortOrder) { (scan, rows), (type, descending) ->
         val sorted = when (type) {
             SongSortType.NAME -> rows
             SongSortType.ARTIST -> rows.sortedBy { it.artists.firstOrNull()?.name?.lowercase().orEmpty() }
             SongSortType.CREATE_DATE -> rows.sortedBy { it.song.dateModified }
             SongSortType.PLAY_TIME -> rows.sortedBy { it.song.totalPlayTime }
         }
-        if (descending) sorted.asReversed() else sorted
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        scan to if (descending) sorted.asReversed() else sorted
+    }
 
     private val excluded = context.dataStore.data.map {
         it[org.grimmoir.lunera.ui.screens.settings.ExcludedFromAllSongs].orEmpty()
     }.distinctUntilChanged()
 
-    // Keep the unfiltered flow for history, search, folders and playlists.
-    val allSongs = combine(sortedSongs, LocalFolderIndex.updates, excluded) { rows, index, hidden ->
-        AllSongsPolicy.filter(rows, index.associate { it.path to it.songIds }, hidden) { it.id }
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    data class LibraryPage(val songs: List<Song>, val state: LibraryState)
+    val allSongs = combine(sortedSongs, LocalFolderIndex.updates, excluded) { (scan, rows), index, hidden ->
+        val visible = if (hidden.isEmpty()) rows else
+            AllSongsPolicy.filter(rows, index.associate { it.path to it.songIds }, hidden) { it.id }
+        LibraryPage(visible, libraryState(rows.size, visible.size, scan))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000),
+        LibraryPage(emptyList(), LibraryState.Loading))
 
     val lastPlayed = callbackFlow {
         val prefs = context.getSharedPreferences("lunera", 0)

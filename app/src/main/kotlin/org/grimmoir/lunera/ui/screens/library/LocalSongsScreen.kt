@@ -25,6 +25,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import org.grimmoir.lunera.utils.LuneraLibraryMonitor
 
@@ -116,8 +117,15 @@ fun LocalSongsScreen(
     val isPlaying by playerConnection.playbackActive.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
 
-    val songs by viewModel.songs.collectAsStateWithLifecycle()
-    val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
+    val library = if (source == null) viewModel.allSongs.collectAsStateWithLifecycle().value else null
+    val loading = library?.state == LibraryState.Loading
+    val showProgress by produceState(false, loading) {
+        value = false
+        if (loading) {
+            delay(350)
+            value = true
+        }
+    }
 
     // Shares the keys the local Home rows use, so changing the sort in one place is not
     // contradicted by the other.
@@ -129,7 +137,7 @@ fun LocalSongsScreen(
     val sortType = if (detail) SongSortType.entries.find { it.name == localOrder } ?: SongSortType.NAME else order
     val sortDescending = if (detail) localReverse else reverse
     val custom = detail && localOrder.isEmpty() && !collectionKey.startsWith("folder:")
-    val sortedSongs by if (source == null) viewModel.allSongs.collectAsStateWithLifecycle() else
+    val sortedSongs = if (source == null) requireNotNull(library).songs else
         produceState(source, source, localOrder, localReverse) {
             value = withContext(Dispatchers.Default) {
                 val sorted = when {
@@ -141,7 +149,7 @@ fun LocalSongsScreen(
                 }
                 if (!custom && localReverse) sorted.asReversed() else sorted
             }
-        }
+        }.value
     val lastPlayed by viewModel.lastPlayed.collectAsStateWithLifecycle()
     val audioPermission = org.grimmoir.lunera.ui.component.rememberLocalAudioPermission { LuneraLibraryMonitor.request() }
     val visibleSongs = if (audioPermission.granted) sortedSongs else emptyList()
@@ -157,6 +165,10 @@ fun LocalSongsScreen(
         }
     }
 
+    val listAlpha = remember { Animatable(if (loading && audioPermission.granted) 0f else 1f) }
+    LaunchedEffect(loading, showProgress, audioPermission.granted) {
+        if (!loading || showProgress || !audioPermission.granted) listAlpha.animateTo(1f, tween(140))
+    }
     val lazyListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val pulse = remember { Animatable(0f) }
@@ -220,7 +232,7 @@ fun LocalSongsScreen(
     Box(modifier = Modifier.fillMaxSize().background(if (org.grimmoir.lunera.ui.component.hasCustomHomeBackground()) androidx.compose.ui.graphics.Color.Transparent else AppTheme.colorScheme.background)) {
         LazyColumn(
             state = lazyListState,
-            modifier = Modifier.fillMaxSize().hazeSource(hazeState),
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = listAlpha.value }.hazeSource(hazeState),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = sideInset,
                 top = top + if (finding) 60.dp else 0.dp,
@@ -234,7 +246,7 @@ fun LocalSongsScreen(
                         CollectionBanner(collectionKey, title, visibleSongs.size, art, chooseBanner) { navController.navigateUp() }
                         actions()
                     }
-                    if (!finding) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!finding && !loading && library?.state != LibraryState.Failed) Row(verticalAlignment = Alignment.CenterVertically) {
                         if (!detail) Text(pluralStringResource(R.plurals.n_song, visibleSongs.size, visibleSongs.size), maxLines = 1, modifier = Modifier.weight(1f), style = AppTheme.typography.titleSmall)
                         if (detail) Spacer(Modifier.weight(1f))
                         IconButton(modifier = Modifier.size(48.dp), onClick = { finding = true }) { SymbolIcon(sf("magnifyingglass"), "Find song") }
@@ -253,7 +265,7 @@ fun LocalSongsScreen(
                 }
             }
 
-            if (visibleSongs.isEmpty() && hiddenFolder != null && audioPermission.granted) {
+            if (!loading && visibleSongs.isEmpty() && hiddenFolder != null && audioPermission.granted) {
                 item("focus_hidden") {
                     androidx.compose.material3.TextButton(onClick = {
                         navController.navigate("focus_folder/" + android.net.Uri.encode(hiddenFolder.path))
@@ -267,27 +279,23 @@ fun LocalSongsScreen(
                         onAllow = audioPermission.request,
                     )
                 }
-            } else if (!detail && songs.isEmpty() && !isScanning) {
+            } else if (loading && showProgress) {
+                item("loading") {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp))
+                    }
+                }
+            } else if (library?.state == LibraryState.Failed) {
+                item("retry") {
+                    androidx.compose.material3.TextButton(onClick = { LuneraLibraryMonitor.request() }) {
+                        Text("Couldn’t read your library. Try again")
+                    }
+                }
+            } else if (library?.state == LibraryState.Empty) {
                 item(key = "empty", contentType = "local_access") {
                     org.grimmoir.lunera.ui.component.LocalMusicEmptyState(onScan = { navController.navigate("settings/player/local_folders") })
                 }
-            } else if (!detail && songs.isEmpty()) {
-                item(key = "empty", contentType = "header") {
-                    Text(
-                        text = stringResource(
-                            if (isScanning) R.string.scanning_local_files else R.string.no_local_files,
-                        ),
-                        style = AppTheme.typography.bodyMedium,
-                        color = AppTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(AppleTokens.Gutter),
-                    )
-                }
-            }
-
-            if (!detail && songs.isNotEmpty() && visibleSongs.isEmpty() && audioPermission.granted) {
+            } else if (library?.state == LibraryState.Filtered) {
                 item("filter_empty") {
                     androidx.compose.material3.TextButton(
                         onClick = { navController.navigate("settings/player/all_songs_folders") },
@@ -381,7 +389,7 @@ fun LocalSongsScreen(
                 }
             }
         }
-        if (!finding) ListScrollRail(
+        if (!finding && visibleSongs.isNotEmpty()) ListScrollRail(
             lazyListState = lazyListState,
             itemCount = visibleSongs.size,
             sectionIndexMap = sectionIndexMap,

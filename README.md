@@ -19,7 +19,7 @@ A **Grimmoir Organization** project.
 
 ## Install
 
-This branch contains the **2.1.7 pre-release source** for the regular Android player. The [release list](https://github.com/Grimmoir-Organization/Lunera/releases) shows which builds have actually shipped. The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its package ID is `org.grimmoir.lunera`.
+This branch contains the **2.1.8 pre-release source** for the regular Android player. The [release list](https://github.com/Grimmoir-Organization/Lunera/releases) shows which builds have actually shipped. The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its package ID is `org.grimmoir.lunera`.
 
 - **First install** — Open the signed APK from the release assets, review the Android prompts and grant audio access. Select your music folders during setup.
 - **Already on 2.x** — Open Settings → Software Update. Enable **Include pre-releases** for previews and select **Check for updates**. Starting with the 2.1.7 client, one tap on **Update** starts the download and opens Android's installer once verification succeeds. Earlier clients still control the steps used to install this patch.
@@ -74,13 +74,26 @@ Start with [AndroidManifest.xml](app/src/main/AndroidManifest.xml), the [applica
 | Android surfaces | `widget/`, `utils/TrackArtworkProvider.kt`, `core/UpdateNotificationHelper.kt` | Widgets, artwork URIs and update alerts |
 | Maintenance | `ui/screens/settings/BackupPage.kt`, `core/updater/`, `core/changelog/` | Backup validation, update discovery, installation handoff and offline notes |
 
-The [Gradle settings](settings.gradle.kts) include `:app` and seven supporting modules. `:hig` supplies UI components. `:lyrics`, `:artwork` and `:canvas` contain media-related code. `:innertube`, `:integrations` and `:spine` remain build dependencies from the upstream project. Check the registered routes, manifest and selected variant before assuming an upstream component is exposed in Lunera.
+The [Gradle settings](settings.gradle.kts) include `:app` and ten supporting modules. `:hig` supplies UI components. `:lyrics`, `:artwork` and `:canvas` contain media-related code. `:innertube`, `:integrations` and `:spine` remain build dependencies from the upstream project. Check the registered routes, manifest and selected variant before assuming an upstream component is exposed in Lunera.
+
+### Where to make changes
+
+| Module | Responsibility | Tests |
+| --- | --- | --- |
+| [core/playback](core/playback) | Shuffle ordering and guarding asynchronous queue restoration | `:core:playback:test` |
+| [feature/library](feature/library) | Folder exclusions, ordering and queue identity | `:feature:library:test` |
+| [feature/updates](feature/updates) | Release comparison, reminder eligibility, snoozing and install eligibility | `:feature:updates:test` |
+| [app](app/src/main/kotlin/org/grimmoir/lunera) | Android UI, Room, Media3, scheduling, networking and installer callbacks | `:app:testUniversalFossDebugUnitTest` |
+
+The first three are Kotlin/JVM modules. Keep Android dependencies in the app. Their package names are preserved so callers can move incrementally. The library tests depend on playback to verify shuffle within a folder.
+
+In the Android module, `QueueLookahead.kt` counts remaining items in playback order. `BackgroundVideoView.kt` owns background video rendering. `TransportAnimations.kt` holds button motion and `LyricsControls.kt` holds lyrics actions. Room inherits its delete operations from `LibraryDeletes.kt` without a schema change. The main service and player screens still coordinate these components.
 
 ### Scan to playback
 
 1. The scanner reads the selected roots and exclusions, then queries MediaStore on an IO dispatcher under a mutex. Android 10+ supports multiple mounted volumes. A content URI identifies each track. A volume-qualified path identifies each folder.
 2. Room stores the library. The folder index supplies membership because the song table does not store the folder path. Keep the scanner and index in sync when changing IDs. `LuneraLibraryWorker` requests a refresh every six hours when battery permits and skips work without audio permission.
-3. `LocalMusicViewModel` combines songs, sort preferences, the folder index and exclusions. `AllSongsPolicy.filter` applies only to All Songs. It avoids exposing excluded tracks while the index loads.
+3. `LocalMusicViewModel` shares a Room query between folders and songs. Saved rows can appear immediately. The library waits for the initial scan and a fresh query before showing empty or filtered states. A failed scan offers a retry. The view model combines songs, sort preferences, the folder index and exclusions. `AllSongsPolicy.filter` applies only to All Songs. It avoids exposing excluded tracks while the index loads.
 4. A list selection provides the ordered IDs and starting item. `AllSongsPolicy.sameQueue` compares order and count. `ShuffleOrderPolicy` handles shuffle. Keep queue construction independent of text search.
 5. `PlaybackServiceConnector` and `PlayerConnection` connect UI controls to the service. Playback can outlive the activity. `PlaybackStateStore` uses an atomic file for the persisted snapshot. Follow `PlaybackRestorePolicy` when changing resume behavior.
 6. `LocalListenTracker` tracks transitions using elapsed time. Foreground app time has its own clock. Do not derive listening time from activity visibility.
@@ -114,15 +127,17 @@ The key routes are `settings/update` for preferences, `update` for available-rel
 2. `LuneraUpdater.kt` reads the [release feed](https://api.github.com/repos/Grimmoir-Organization/Lunera/releases), caches the ETag and response, checks versions and preview preferences, and selects a compatible APK. The release body is a fallback for unavailable notes.
 3. The popup and notification identify stable or pre-release status. **Later** snoozes the same version for 24 hours. Manual checks remain available. Opening details alone does not authorize installation.
 4. **Update** requests a specific version. The notification action goes through a private activity. A refreshed offer must match the requested version. A unique WorkManager download writes a partial file under the app's external Downloads directory in `lunera_updates`.
-5. `UpdateDownloadWorker.kt` checks the GitHub release URL, package ID, increasing build code, version name and signing certificate. A successful download gets a job-specific filename. The foreground screen rechecks the APK before sharing it through FileProvider.
-6. `InstallPolicy.kt` requires a matching job, release and resumed screen. When source permission is missing, Lunera opens Android settings and resumes after permission is granted. The request is consumed before launching the installer. A canceled installation can be retried explicitly. Background completion leaves a notification for the user.
+5. `UpdateDownloadWorker.kt` checks the GitHub release URL, package ID, increasing build code, version name and signing certificate. A successful download gets a job-specific filename. The foreground screen rechecks the APK before writing it to a full-install session. The background completion notification uses a FileProvider URI for a user-initiated install.
+6. `InstallPolicy.kt` requires a matching job, release and resumed screen. When source permission is missing, Lunera opens Android settings and resumes after permission is granted. Starting in 2.1.8, `SessionInstaller.kt` requests an unattended self-update on Android 12+ where eligible. Android decides whether confirmation is needed. A private receiver passes any confirmation intent back to the resumed update screen. The app consumes the request after committing the session. A canceled installation can be retried explicitly. Background completion leaves a notification for the user.
+
+GitHub Actions publishes previews. The phone checks GitHub directly. There is no messaging relay, third-party push SDK or subscription database. WorkManager, battery restrictions and connectivity determine alert timing. The update path in your currently installed version controls the upgrade to a newer one.
 
 ## Build
 
 Use a JDK 21 installation, Android SDK platforms 36 and 37.0 and Build Tools 36.0.0 and 37.0.0. The app targets API 36 with minimum API 26. Set `ANDROID_HOME` or configure `sdk.dir` in untracked `local.properties`. The wrapper pins Gradle 9.8.2. The first build requires network access to resolve plugins and dependencies.
 
 ```bash
-git clone --branch feature/lunera-2.1.7 https://github.com/Grimmoir-Organization/Lunera.git
+git clone --branch develop https://github.com/Grimmoir-Organization/Lunera.git
 cd Lunera
 bash gradlew :app:assembleUniversalFossDebug
 adb install -r app/build/outputs/apk/universalFoss/debug/*.apk
@@ -133,6 +148,7 @@ On Windows run `gradlew.bat` with the same task names. Debug uses the `.debug` s
 ## Testing
 
 ```bash
+bash gradlew :core:playback:test :feature:library:test :feature:updates:test
 bash gradlew :app:testUniversalFossDebugUnitTest
 bash gradlew :app:lintUniversalFossDebug
 bash gradlew :app:assembleUniversalFossRelease
@@ -156,11 +172,13 @@ For troubleshooting, record the package build, Android version, ABI, relevant pe
 
 ## Publishing
 
-1. Set the three components in [version.properties](version.properties). The build code is major × 10000 + minor × 100 + patch + 1. Version 2.1.7 produces 20108. Keep minor and patch below 100.
-2. Update [changelog.json](changelog.json). Use a description beginning with `Lunera 2.1.7 ·` for this version and a changelog array of title and items groups. Move the previous summary into `core/changelog/changelogscreen.kt`. Gradle bundles the current file for offline reading.
+Use [develop](https://github.com/Grimmoir-Organization/Lunera/tree/develop) for integrated development. The stable branch is `main`. Start short-lived feature and fix branches from develop. Use version tags for releases. The shared `preview/publish` branch holds the publication manifest. See the [release guide](docs/PUBLISHING.md) and [contributor guide](CONTRIBUTING.md).
+
+1. Set the three components in [version.properties](version.properties). The build code is major × 10000 + minor × 100 + patch + 1. Version 2.1.8 produces 20109. Keep minor and patch below 100.
+2. Update [changelog.json](changelog.json). Use a description beginning with `Lunera 2.1.8 ·` for this version and a changelog array of title and items groups. Move the previous summary into `core/changelog/changelogscreen.kt`. Gradle bundles the current file for offline reading.
 3. Use the original 2.x signing identity. Gradle reads `app/keystore/release.keystore` with `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` from environment variables or local properties. Without that file the release build is unsigned. Keep all signing material outside version control.
 4. Inspect the APK under `app/build/outputs/apk/universalFoss/release/`. Run `apksigner verify --verbose --print-certs`, compare the signer to the previous release, check alignment and install over a populated older build. Never distribute a debug or unsigned APK as an update.
-5. Tag the matching commit with a numeric tag such as `v2.1.7`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
+5. Tag the matching commit with a numeric tag such as `v2.1.8`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
 6. If a release fails, stop distribution and publish a corrected higher build. Android ordinarily rejects downgrades. Preserve user data before any uninstall.
 
 ## License and credits
