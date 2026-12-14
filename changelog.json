@@ -1,9 +1,8 @@
 {
-  "description": "Lunera 2.1.8 · Pre-release",
+  "description": "Lunera 2.1.9 · Update settings",
   "image": "",
   "changelog": [
-    {"title":"Fixed","items":["All Songs no longer shows an empty library while saved tracks are loading."]},
-    {"title":"Updates","items":["Eligible Android devices can finish a verified update with fewer prompts. Android may still ask for approval."]},
-    {"title":"Maintenance","items":["Removed unused download code and unnecessary playback tasks."]}
+    {"title":"Fixed","items":["Installed version now shows the release status from GitHub, even when a preview becomes stable without a new download."]},
+    {"title":"Updates","items":["Lunera remembers the last confirmed status offline. Before the first successful check, it shows just the version number."]}
   ]
 }

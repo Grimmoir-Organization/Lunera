@@ -761,6 +761,7 @@ suspend fun checkForUpdate(
     withContext(Dispatchers.IO) {
         try {
             val releases = fetchReleaseFeed(context)
+            InstalledChannel.refresh(context, releases)
 
             val currentVersion = BuildConfig.VERSION_NAME
             val betaEnabled = getBetaUpdatesSetting(context)
