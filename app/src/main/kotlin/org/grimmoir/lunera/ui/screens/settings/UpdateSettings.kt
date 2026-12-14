@@ -21,6 +21,7 @@ fun UpdateSettings(navController: NavController, scrollBehavior: TopAppBarScroll
     var automatic by remember { mutableStateOf(getAutoUpdateCheckSetting(context)) }
     var notifications by remember { mutableStateOf(getUpdateNotificationsSetting(context)) }
     val notice = currentReleaseNotice()
+    val installedPreview by remember(context) { InstalledChannel.observe(context) }.collectAsState()
     SettingsPage(navController, title = "Updates", horizontalPadding = 16.dp) {
         if (notice != null) {
             IosSettingsGroup(items = listOf(
@@ -32,7 +33,7 @@ fun UpdateSettings(navController: NavController, scrollBehavior: TopAppBarScroll
             Spacer(Modifier.height(16.dp))
         }
         IosSettingsGroup(items = listOf(
-            IosSettingsItem(icon = painterResource(R.drawable.info), title = { Text("Installed version") }, description = { Text("Lunera ${BuildConfig.VERSION_NAME} · Pre-release") }),
+            IosSettingsItem(icon = painterResource(R.drawable.info), title = { Text("Installed version") }, description = { Text(InstalledRelease.title(BuildConfig.VERSION_NAME, installedPreview)) }),
             IosSettingsItem(icon = painterResource(R.drawable.network_update), title = { Text("Check for updates") }, description = { Text("Latest stable release or eligible pre-release") }, onClick = { navController.navigate("update") }),
             IosSettingsItem(icon = painterResource(R.drawable.sparks), title = { Text("Include pre-releases") }, trailingContent = { Switch(beta, { beta = it; saveBetaUpdatesSetting(context, it) }) }, onClick = { beta = !beta; saveBetaUpdatesSetting(context, beta) }),
             IosSettingsItem(icon = painterResource(R.drawable.sync), title = { Text("Check automatically") }, trailingContent = { Switch(automatic, { automatic = it; saveAutoUpdateCheckSetting(context, it) }) }, onClick = { automatic = !automatic; saveAutoUpdateCheckSetting(context, automatic) }),
