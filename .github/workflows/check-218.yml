@@ -28,7 +28,12 @@ jobs:
           sudo setfacl -m u:$(whoami):rw /dev/kvm || sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;default;x86_64' >sdk.log
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n test -k 'system-images;android-35;default;x86_64'
+          find "$HOME" -name test.ini -print 2>/dev/null || true
+          export ANDROID_AVD_HOME=$(dirname "$(find "$HOME" -name test.ini -print -quit)")
+          emulator -list-avds
           adb start-server
           emulator -accel-check
           "$ANDROID_HOME/emulator/emulator" -avd test -cores 2 -memory 2048 -no-metrics -no-skin -camera-back none -camera-front none -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on >emulator.log 2>&1 &
