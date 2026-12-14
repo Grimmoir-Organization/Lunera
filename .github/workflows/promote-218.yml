@@ -1,0 +1,55 @@
+name: Promote verified Lunera 2.1.8
+on:
+  push:
+    branches: [preview/publish]
+    paths: [.github/workflows/promote-218.yml]
+permissions:
+  contents: write
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check release tag, signed APK digest and notes
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v2.1.8 --jq .object.sha)" = "9c83c52bce283ff9e54ce02f20c3d06c87f7a13a"
+          test "$(gh api repos/$GH_REPO/releases/tags/v2.1.8 --jq .id)" = 481128032
+          gh release download v2.1.8 -p Lunera-2.1.8.apk -p changelog.json
+          echo '114acc05f7efbf8c11116cce490da3418b140f2d9ee6756987a900c7a1cfff0c  Lunera-2.1.8.apk' | sha256sum -c -
+          unzip -p Lunera-2.1.8.apk assets/changelog.json | jq -S .changelog >original.json
+          jq -S .changelog changelog.json | cmp - original.json
+      - name: Update online notes and promote the existing release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir stable
+          jq '.description="Lunera 2.1.8 · Stable release"' changelog.json >stable/changelog.json
+          cat >notes.md <<'EOF'
+          ## Lunera 2.1.8 for Android
+
+          Play local music offline, choose which folders appear in All Songs and keep a shared listening history. Android 8 or newer, arm64-v8a or x86_64.
+
+          ### Changes
+          - All Songs waits for the first scan before showing an empty library. Saved songs appear while the library refreshes.
+          - Verified updates use Android PackageInstaller on future upgrades. Android may still ask for approval.
+          - Removed unused download code and reduced background work during playback.
+
+          ### Installation
+          - **New users** can download Lunera-2.1.8.apk below.
+          - **Earlier 2.x builds** can check Settings → Software Update. Preview access is optional.
+          - **2.1.8 preview users** already have this exact build.
+          - **1.8.3 users** should back up their data before switching. The signing certificate changed. Removing the old app can erase its settings, history and playlists.
+
+          [Developer documentation](https://github.com/Grimmoir-Organization/Lunera#architecture)
+
+          APK SHA-256 `114acc05f7efbf8c11116cce490da3418b140f2d9ee6756987a900c7a1cfff0c`
+          EOF
+          gh release upload v2.1.8 stable/changelog.json --clobber
+          gh release edit v2.1.8 --title 'Lunera 2.1.8' --notes-file notes.md --prerelease=false --latest
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v2.1.8
