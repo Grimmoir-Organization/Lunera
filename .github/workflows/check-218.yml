@@ -25,13 +25,22 @@ jobs:
       - name: Boot Android 15
         run: |
           set -eu
-          sudo chmod 666 /dev/kvm
+          sudo setfacl -m u:$(whoami):rw /dev/kvm || sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' >sdk.log
-          echo no | avdmanager create avd -n test -k 'system-images;android-35;google_apis;x86_64'
-          emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on >emulator.log 2>&1 &
-          trap 'tail -30 emulator.log' ERR
-          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
+          sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;default;x86_64' >sdk.log
+          echo no | avdmanager create avd -n test -k 'system-images;android-35;default;x86_64'
+          adb start-server
+          emulator -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd test -cores 2 -memory 2048 -no-metrics -no-skin -camera-back none -camera-front none -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on >emulator.log 2>&1 &
+          pid=$!
+          for i in {1..100}; do
+            if ! kill -0 $pid 2>/dev/null; then tail -70 emulator.log; exit 1; fi
+            if timeout 3 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          tail -40 emulator.log
+          adb devices
+          timeout 5 adb shell getprop sys.boot_completed | grep -q 1
           adb shell input keyevent 82
       - name: Install 2.1.7 and upgrade in place
         run: |
@@ -57,4 +66,4 @@ jobs:
           if grep -F "$pkg" crash.txt; then cat crash.txt; exit 1; fi
       - name: Show crash log on failure
         if: failure()
-        run: "$ANDROID_HOME/platform-tools/adb logcat -d -b crash | tail -80"
+        run: "timeout 8 $ANDROID_HOME/platform-tools/adb logcat -d -b crash | tail -80"
