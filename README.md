@@ -8,7 +8,7 @@
 
 Your songs, folders, lyrics and playback controls in one place.
 
-<a href="https://github.com/Grimmoir-Organization/Lunera/releases"><img src="https://img.shields.io/badge/Download-APK-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
+<a href="https://github.com/Grimmoir-Organization/Lunera/releases/latest"><img src="https://img.shields.io/badge/Stable-2.1.8-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL_v3.0-24292F?style=for-the-badge" alt="GPL v3.0"></a>
 
 A **Grimmoir Organization** project.
@@ -19,11 +19,32 @@ A **Grimmoir Organization** project.
 
 ## Install
 
-This branch contains the **2.1.8 pre-release source** for the regular Android player. The [release list](https://github.com/Grimmoir-Organization/Lunera/releases) shows which builds have actually shipped. The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its package ID is `org.grimmoir.lunera`.
+**[Download Lunera 2.1.8 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.1.8/Lunera-2.1.8.apk)** · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.1.8) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
+
+The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its package ID is `org.grimmoir.lunera`.
 
 - **First install** — Open the signed APK from the release assets, review the Android prompts and grant audio access. Select your music folders during setup.
-- **Already on 2.x** — Open Settings → Software Update. Enable **Include pre-releases** for previews and select **Check for updates**. Starting with the 2.1.7 client, one tap on **Update** starts the download and opens Android's installer once verification succeeds. Earlier clients still control the steps used to install this patch.
+- **Updating from an earlier 2.x build** — Go to **Settings → Software Update → Check for updates**. Stable updates work with **Include pre-releases** turned off. Tap **Update** and follow Android’s prompts.
+- **Already on the 2.1.8 preview** — You have the same signed build. No reinstall is needed.
 - **Moving from 1.8.3** — The 2026 signing certificate differs. Protect your data before removing an older app. An uninstall can erase playlists, history and settings. Keep separate copies of your music.
+
+### What changed in 2.1.8
+
+- All Songs shows saved tracks while the library refreshes. The folder setup prompt waits for a completed empty scan.
+- Future updates use Android’s PackageInstaller after verification. Android may ask for approval or a security scan.
+- Playback does less background work. Library, playback and update rules now have separate testable modules.
+
+<details>
+<summary>Verify the stable APK</summary>
+
+Build **20109** · 89,566,063 bytes · [Tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.1.8)
+
+```text
+APK SHA-256       114acc05f7efbf8c11116cce490da3418b140f2d9ee6756987a900c7a1cfff0c
+Signer SHA-256    54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640
+```
+
+</details>
 
 ## Library
 
@@ -81,7 +102,7 @@ The [Gradle settings](settings.gradle.kts) include `:app` and ten supporting mod
 | Module | Responsibility | Tests |
 | --- | --- | --- |
 | [core/playback](core/playback) | Shuffle ordering and guarding asynchronous queue restoration | `:core:playback:test` |
-| [feature/library](feature/library) | Folder exclusions, ordering and queue identity | `:feature:library:test` |
+| [feature/library](feature/library) | Startup state, folder exclusions, ordering and queue identity | `:feature:library:test` |
 | [feature/updates](feature/updates) | Release comparison, reminder eligibility, snoozing and install eligibility | `:feature:updates:test` |
 | [app](app/src/main/kotlin/org/grimmoir/lunera) | Android UI, Room, Media3, scheduling, networking and installer callbacks | `:app:testUniversalFossDebugUnitTest` |
 
@@ -130,14 +151,14 @@ The key routes are `settings/update` for preferences, `update` for available-rel
 5. `UpdateDownloadWorker.kt` checks the GitHub release URL, package ID, increasing build code, version name and signing certificate. A successful download gets a job-specific filename. The foreground screen rechecks the APK before writing it to a full-install session. The background completion notification uses a FileProvider URI for a user-initiated install.
 6. `InstallPolicy.kt` requires a matching job, release and resumed screen. When source permission is missing, Lunera opens Android settings and resumes after permission is granted. Starting in 2.1.8, `SessionInstaller.kt` requests an unattended self-update on Android 12+ where eligible. Android decides whether confirmation is needed. A private receiver passes any confirmation intent back to the resumed update screen. The app consumes the request after committing the session. A canceled installation can be retried explicitly. Background completion leaves a notification for the user.
 
-GitHub Actions publishes previews. The phone checks GitHub directly. There is no messaging relay, third-party push SDK or subscription database. WorkManager, battery restrictions and connectivity determine alert timing. The update path in your currently installed version controls the upgrade to a newer one.
+GitHub Actions publishes previews. Stable releases are promoted separately after verification. The phone checks GitHub directly. There is no messaging relay, third-party push SDK or subscription database. WorkManager, battery restrictions and connectivity determine alert timing. The update path in your currently installed version controls the upgrade to a newer one.
 
 ## Build
 
 Use a JDK 21 installation, Android SDK platforms 36 and 37.0 and Build Tools 36.0.0 and 37.0.0. The app targets API 36 with minimum API 26. Set `ANDROID_HOME` or configure `sdk.dir` in untracked `local.properties`. The wrapper pins Gradle 9.8.2. The first build requires network access to resolve plugins and dependencies.
 
 ```bash
-git clone --branch develop https://github.com/Grimmoir-Organization/Lunera.git
+git clone --branch main https://github.com/Grimmoir-Organization/Lunera.git
 cd Lunera
 bash gradlew :app:assembleUniversalFossDebug
 adb install -r app/build/outputs/apk/universalFoss/debug/*.apk
