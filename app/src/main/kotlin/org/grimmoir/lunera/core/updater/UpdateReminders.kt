@@ -149,6 +149,15 @@ fun UpdatePrompt(nav: NavHostController, route: String?) {
         UpdateReminders.foreground(c)
         onPauseOrDispose {}
     }
+    val showingNotes = org.grimmoir.lunera.core.changelog.InstalledNotesDialog(route) {
+        if (route == "update" || route == "settings/update") {
+            nav.navigate("songs") {
+                popUpTo(nav.graph.startDestinationId)
+                launchSingleTop = true
+            }
+        }
+    }
+    if (showingNotes) return
     val pending by UpdateReminders.prompt.collectAsStateWithLifecycle()
     val release = pending ?: return
     if (route == null || route == "update") return

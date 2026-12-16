@@ -1,8 +1,8 @@
 {
-  "description": "Lunera 2.1.9 · Update settings",
+  "description": "Lunera 2.1.10 · After an update",
   "image": "",
   "changelog": [
-    {"title":"Fixed","items":["Installed version now shows the release status from GitHub, even when a preview becomes stable without a new download."]},
-    {"title":"Updates","items":["Lunera remembers the last confirmed status offline. Before the first successful check, it shows just the version number."]}
+    {"title":"Release notes","items":["See what changed after each update. Tap OK to return to your library."]},
+    {"title":"Updates","items":["Lunera can reopen after an in-app update when Android allows it. Otherwise, your summary is ready the next time you open the app."]}
   ]
 }

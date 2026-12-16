@@ -61,6 +61,11 @@
         android:theme="@style/Theme.Lunera"
         tools:targetApi="tiramisu">
         <receiver android:name=".core.updater.InstallResult" android:exported="false" />
+        <receiver android:name=".core.updater.UpdateCompleted" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <provider android:name=".utils.TrackArtworkProvider" android:authorities="${applicationId}.artwork" android:exported="false" android:grantUriPermissions="true" />
         <uses-library
             android:name="org.apache.http.legacy"
