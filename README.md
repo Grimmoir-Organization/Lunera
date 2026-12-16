@@ -8,7 +8,7 @@
 
 Your songs, folders, lyrics and playback controls in one place.
 
-<a href="https://github.com/Grimmoir-Organization/Lunera/releases/latest"><img src="https://img.shields.io/badge/Stable-2.1.10-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
+<a href="https://github.com/Grimmoir-Organization/Lunera/releases/latest"><img src="https://img.shields.io/badge/Stable-2.1.10.2-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL_v3.0-24292F?style=for-the-badge" alt="GPL v3.0"></a>
 
 A **Grimmoir Organization** project.
@@ -19,7 +19,7 @@ A **Grimmoir Organization** project.
 
 ## Install
 
-**[Download Lunera 2.1.10 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.1.10/Lunera-2.1.10.apk)** · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.1.10) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
+**[Download Lunera 2.1.10.2 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.1.10.2/Lunera-2.1.10.2.apk)** · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.1.10.2) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
 
 The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its package ID is `org.grimmoir.lunera`.
 
@@ -28,21 +28,22 @@ The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its packag
 - **Coming from 2.1.8** — The old Settings screen can say “Pre-release” even on the stable build. Install this update, then check for updates once while online to refresh the label.
 - **Moving from 1.8.3** — The 2026 signing certificate differs. Protect your data before removing an older app. An uninstall can erase playlists, history and settings. Keep separate copies of your music.
 
-**Preview channel** — [2.1.10.2](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.1.10.2) gives both update dialogs side margins and waits for the launch animation to finish. If Android prevents automatic reopening after an in-app update, a silent notification offers a way back when alerts are enabled. Version 2.1.10.1 is also a pre-release. Enable **Include pre-releases** and tap **Check for updates** to upgrade in place.
+**Already using 2.1.10.2?** The preview and stable APK are identical. Check for updates while online to refresh the release label. You can keep your installation and library.
 
-### What changed in 2.1.10
+### What changed in 2.1.10.2
 
-- After an in-app update, Lunera tries to reopen if your screen is unlocked and Android allows it.
+- The update offer and What’s New dialog wait for the launch animation to finish and leave space on both sides.
+- After an in-app update, Lunera tries to reopen on an unlocked screen. If Android prevents reopening and update alerts are enabled, tap the silent notification to return.
 - See what changed in the installed version, even offline. Tap **OK** to return to your library. If Android keeps the app closed, the summary appears next time you open it.
 - Fresh installs skip the summary. You can revisit it in **Settings → Software Update → What's new**.
 
 <details>
 <summary>Verify the stable APK</summary>
 
-Build **20111** · 89,566,063 bytes · [Tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.1.10)
+Build **20113** · 89,566,063 bytes · [Tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.1.10.2)
 
 ```text
-APK SHA-256       a87329b6c3ac96ab442f6260fe779112cfee2e38e020dc643116704981f83f28
+APK SHA-256       5a77bf760e35962417fdb1a40de67c82a3b87aa839c79f8bc9540d6f141a7411
 Signer SHA-256    54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640
 ```
 
