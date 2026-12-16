@@ -1,8 +1,7 @@
 {
-  "description": "Lunera 2.1.10 · After an update",
+  "description": "Lunera 2.1.10.1 · Update dialog",
   "image": "",
   "changelog": [
-    {"title":"Release notes","items":["See what changed after each update. Tap OK to return to your library."]},
-    {"title":"Updates","items":["Lunera can reopen after an in-app update when Android allows it. Otherwise, your summary is ready the next time you open the app."]}
+    {"title":"Improved","items":["The update popup now floats clear of the screen edges with rounded corners, a subtle outline and a soft shadow in light and dark themes."]}
   ]
 }

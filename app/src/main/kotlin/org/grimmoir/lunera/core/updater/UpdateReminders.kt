@@ -3,7 +3,15 @@ package org.grimmoir.lunera.core.updater
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -15,6 +23,8 @@ import kotlinx.coroutines.sync.withLock
 import org.grimmoir.lunera.BuildConfig
 import org.grimmoir.lunera.core.UpdateNotificationHelper
 import org.grimmoir.lunera.core.updater.LuneraUpdateStatus.Available
+import org.grimmoir.lunera.ui.component.shapes.ContinuousRoundedRectangle
+import org.grimmoir.lunera.ui.ios.foundation.IosTheme
 
 object UpdateReminders {
     const val OPEN = "org.grimmoir.lunera.OPEN_UPDATE"
@@ -162,8 +172,19 @@ fun UpdatePrompt(nav: NavHostController, route: String?) {
     val release = pending ?: return
     if (route == null || route == "update") return
     val later = { UpdateReminders.later(c, release.version) }
+    val outline = ContinuousRoundedRectangle(28.dp)
+    val palette = IosTheme.colors
     androidx.compose.material3.AlertDialog(
         onDismissRequest = later,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .shadow(12.dp, outline, clip = false)
+            .border(1.dp, palette.label.copy(alpha = .08f), outline),
+        shape = outline,
+        containerColor = palette.secondarySystemGroupedBackground.copy(alpha = 1f),
+        titleContentColor = palette.label,
+        textContentColor = palette.secondaryLabel,
         title = { androidx.compose.material3.Text("Lunera " + release.version) },
         text = {
             androidx.compose.material3.Text(buildString {

@@ -14,9 +14,11 @@ val versionProps = Properties().apply {
 val appVersionMajor = versionProps.getProperty("VERSION_MAJOR").toInt()
 val appVersionMinor = versionProps.getProperty("VERSION_MINOR").toInt()
 val appVersionPatch = versionProps.getProperty("VERSION_PATCH").toInt()
-// 1.5.1 -> 10501. Room for MINOR/PATCH up to 99 each before a scheme change is needed.
-val appVersionCode = appVersionMajor * 10_000 + appVersionMinor * 100 + appVersionPatch + 1 // Supersede the early 2.0 prototype (20000).
-val appVersionName = "$appVersionMajor.$appVersionMinor.$appVersionPatch"
+// Build numbers advance independently so point releases leave room for the next patch.
+val appVersionCode = versionProps.getProperty("VERSION_CODE").toInt()
+val appVersionRevision = versionProps.getProperty("VERSION_REVISION", "0").toInt()
+val appVersionName = "$appVersionMajor.$appVersionMinor.$appVersionPatch" +
+    if (appVersionRevision > 0) ".$appVersionRevision" else ""
 
 plugins {
     id("com.android.application")
@@ -406,13 +408,13 @@ tasks.register("bumpVersion") {
             else -> throw GradleException("Unknown part '$part' — use major, minor, or patch.")
         }
 
+        val newVersionCode = appVersionCode + 1
         val versionFile = rootProject.file("version.properties")
         versionFile.writeText(
-            "VERSION_MAJOR=$major\nVERSION_MINOR=$minor\nVERSION_PATCH=$patch\n"
+            "VERSION_MAJOR=$major\nVERSION_MINOR=$minor\nVERSION_PATCH=$patch\nVERSION_CODE=$newVersionCode\n"
         )
 
         val newVersionName = "$major.$minor.$patch"
-        val newVersionCode = major * 10_000 + minor * 100 + patch
         println("Bumped $part: $appVersionName ($appVersionCode) -> $newVersionName ($newVersionCode)")
         println()
         println("Next steps:")
