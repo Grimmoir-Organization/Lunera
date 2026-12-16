@@ -1,7 +1,8 @@
 {
-  "description": "Lunera 2.1.10.1 · Update dialog",
+  "description": "Lunera 2.1.10.2 · Update dialogs",
   "image": "",
   "changelog": [
-    {"title":"Improved","items":["The update popup now floats clear of the screen edges with rounded corners, a subtle outline and a soft shadow in light and dark themes."]}
+    {"title":"Fixed","items":["What’s new waits for the logo to finish and leaves space on both sides of the screen."]},
+    {"title":"Improved","items":["If Android keeps Lunera closed after an in-app update, tap the quiet notification to reopen it."]}
   ]
 }

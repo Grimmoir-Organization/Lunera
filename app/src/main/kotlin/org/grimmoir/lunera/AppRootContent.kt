@@ -216,6 +216,7 @@ private const val USE_SHARED_GLASS_POOL = true
 )
 @Composable
 internal fun AppRootContent(
+    introVisible: Boolean,
     activity: MainActivity,
     intentRouter: AppIntentRouter,
     playerConnection: PlayerConnection?,
@@ -386,7 +387,7 @@ internal fun AppRootContent(
                 }
             }
 
-            org.grimmoir.lunera.core.updater.UpdatePrompt(navController, currentRoute)
+            org.grimmoir.lunera.core.updater.UpdatePrompt(navController, currentRoute, introVisible)
             val effectiveRoute = currentRoute
 
             var downloads by remember { mutableStateOf<Map<String, androidx.media3.exoplayer.offline.Download>>(emptyMap()) }

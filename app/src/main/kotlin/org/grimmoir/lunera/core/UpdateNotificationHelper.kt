@@ -64,4 +64,23 @@ object UpdateNotificationHelper {
         }
         return false
     }
+
+    fun showOpenAfterUpdate(context: Context, launch: Intent, id: Int) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val system = context.getSystemService(NotificationManager::class.java) ?: return
+        system.createNotificationChannel(NotificationChannel(CHANNEL_ID,
+            context.getString(R.string.app_updates_title), NotificationManager.IMPORTANCE_DEFAULT))
+        if (system.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return
+        val open = PendingIntent.getActivity(context, id, launch,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(id, NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.lunera_notification)
+            .setContentTitle("Lunera updated")
+            .setContentText("Open Lunera to see what’s new.")
+            .setSilent(true).setOnlyAlertOnce(true).setAutoCancel(true)
+            .setContentIntent(open).build())
+    }
 }

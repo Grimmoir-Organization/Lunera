@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        org.grimmoir.lunera.core.updater.UpdateCompleted.onOpened(this)
         org.grimmoir.lunera.ui.screens.settings.UsageClock.start()
         org.grimmoir.lunera.utils.LuneraLibraryMonitor.request()
     }
@@ -206,6 +207,7 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize()) {
                 AppRootContent(
                     activity = this@MainActivity,
+                    introVisible = showIntro,
                     intentRouter = deepLinkRouter,
                     playerConnection = playerConnection,
                     database = database,
