@@ -127,6 +127,14 @@ jobs:
           PY
             sleep 7
           fi
+          for i in {1..6}; do
+            adb shell uiautomator dump /sdcard/pre.xml || true
+            if adb shell cat /sdcard/pre.xml | grep -F 'leaves space' >pre.xml; then break; fi
+            sleep 2
+          done
+          grep -o 'bounds="[^"]*"' pre.xml | head -25
+          grep -q 'leaves space' pre.xml
+          sleep 2
           adb exec-out screencap -p >notes.png
           cat >Measure.java <<'JAVA'
           import javax.imageio.ImageIO;
@@ -135,6 +143,8 @@ jobs:
               public static void main(String[] args) throws Exception {
                   var img=ImageIO.read(new File("notes.png"));
                   int w=img.getWidth(), y=img.getHeight()/2;
+                  for(int x=0;x<200;x+=10)System.out.printf("%d=%08x ",x,img.getRGB(x,y));
+                  System.out.println();
                   int left=0,right=0;
                   while(left<w && (img.getRGB(left,y)&255)<235)left++;
                   while(right<w && (img.getRGB(w-1-right,y)&255)<235)right++;
