@@ -1,0 +1,22 @@
+name: Move 2.1.10.1 back to preview
+on:
+  push:
+    branches: [preview/publish]
+    paths: [.github/workflows/channel-21101.yml]
+permissions:
+  contents: write
+jobs:
+  channel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore 2.1.10 as latest and verify both channels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release view v2.1.10 --json isPrerelease,isDraft | jq -e '(.isPrerelease or .isDraft)|not'
+          gh release edit v2.1.10.1 --prerelease --latest=false --title "Lunera 2.1.10.1 Preview"
+          gh release edit v2.1.10 --latest
+          gh release view v2.1.10.1 --json isPrerelease,assets | jq -e '.isPrerelease and any(.assets[]; .name=="Lunera-2.1.10.1.apk")'
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v2.1.10
