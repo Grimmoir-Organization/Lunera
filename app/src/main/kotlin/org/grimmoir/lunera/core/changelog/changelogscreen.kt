@@ -6,6 +6,9 @@ package org.grimmoir.lunera.core.changelog
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.grimmoir.lunera.core.updater.InstalledNotes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +39,7 @@ import org.json.JSONObject
 private data class Group(val title: String, val icon: Int, val changes: List<String>)
 
 private val previous = listOf(
+    Group("2.1.9", R.drawable.update, listOf("Installed version follows the release status from GitHub and remembers it offline.")),
     Group("2.1.8", R.drawable.update, listOf("Saved songs appear during startup. Verified updates use Android’s installer.")),
     Group("2.1.7", R.drawable.update, listOf("Update downloads and verifies the APK before opening the installer.")),
     Group("2.1.6", R.drawable.update, listOf("What’s new groups fixes and improvements by version and works offline.")),
@@ -143,4 +147,55 @@ private fun Changes(group: Group) {
             Text(change, color = IosTheme.colors.label, fontSize = 15.sp, lineHeight = 21.sp)
         }
     }
+}
+
+/** True while deciding or showing notes so an available update never overlaps them. */
+@Composable
+internal fun InstalledNotesDialog(route: String?, onDone: () -> Unit): Boolean {
+    val context = LocalContext.current.applicationContext
+    val groups by produceState<List<Group>?>(null, context) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                if (!InstalledNotes.pending(context)) emptyList()
+                else context.assets.open("changelog.json").bufferedReader().use { readNotes(it.readText()) }
+            }.getOrDefault(emptyList())
+        }
+    }
+    var closed by remember { mutableStateOf(false) }
+    if (closed || groups?.isEmpty() == true) return false
+    if (groups == null || route == null) return true
+    // Keep explicit links and the installer usable. Show the summary on returning to the library.
+    if (route !in listOf("songs", "library", "playlists", "history", "update", "settings/update")) return true
+    val colors = IosTheme.colors
+    val done = {
+        InstalledNotes.acknowledge(context)
+        closed = true
+        onDone()
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = done,
+        containerColor = colors.secondarySystemGroupedBackground.copy(alpha = 1f),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("What’s new", color = colors.label, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("Lunera ${BuildConfig.VERSION_NAME}", color = colors.secondaryLabel, fontSize = 15.sp)
+            }
+        },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                groups.orEmpty().forEachIndexed { index, group ->
+                    if (index > 0) HorizontalDivider(color = colors.label.copy(alpha = .12f))
+                    GroupTitle(group)
+                    Changes(group)
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.Button(onClick = done, modifier = Modifier.fillMaxWidth()) {
+                Text("OK", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
+    return true
 }
