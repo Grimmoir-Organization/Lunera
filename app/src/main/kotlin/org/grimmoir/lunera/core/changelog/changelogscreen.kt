@@ -39,6 +39,7 @@ import org.json.JSONObject
 private data class Group(val title: String, val icon: Int, val changes: List<String>)
 
 private val previous = listOf(
+    Group("2.1.10.1", R.drawable.update, listOf("The update offer gained rounded corners and space at the sides.")),
     Group("2.1.10", R.drawable.update, listOf("Offline release notes appear once after an update. Lunera reopens when Android allows it.")),
     Group("2.1.9", R.drawable.update, listOf("Installed version follows the release status from GitHub and remembers it offline.")),
     Group("2.1.8", R.drawable.update, listOf("Saved songs appear during startup. Verified updates use Android’s installer.")),
@@ -173,9 +174,8 @@ internal fun InstalledNotesDialog(route: String?, onDone: () -> Unit): Boolean {
         closed = true
         onDone()
     }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = done,
-        containerColor = colors.secondarySystemGroupedBackground.copy(alpha = 1f),
+    org.grimmoir.lunera.core.updater.UpdateDialogFrame(
+        onDismiss = done,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("What’s new", color = colors.label, fontSize = 24.sp, fontWeight = FontWeight.Bold)

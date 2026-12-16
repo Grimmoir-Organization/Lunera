@@ -153,12 +153,25 @@ class ReleaseWorker(c: Context, params: WorkerParameters) : CoroutineWorker(c, p
 }
 
 @Composable
-fun UpdatePrompt(nav: NavHostController, route: String?) {
+fun UpdatePrompt(nav: NavHostController, route: String?, introVisible: Boolean) {
     val c = LocalContext.current
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         UpdateReminders.foreground(c)
         onPauseOrDispose {}
     }
+    // Dialogs have their own window above the intro. Wait for a resumed library frame.
+    if (introVisible || route == null) return
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val state by lifecycle.currentStateFlow.collectAsState()
+    if (state != androidx.lifecycle.Lifecycle.State.RESUMED) return
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        withFrameNanos { }
+        kotlinx.coroutines.delay(500)
+        ready = true
+    }
+    if (!ready) return
     val showingNotes = org.grimmoir.lunera.core.changelog.InstalledNotesDialog(route) {
         if (route == "update" || route == "settings/update") {
             nav.navigate("songs") {
@@ -170,21 +183,10 @@ fun UpdatePrompt(nav: NavHostController, route: String?) {
     if (showingNotes) return
     val pending by UpdateReminders.prompt.collectAsStateWithLifecycle()
     val release = pending ?: return
-    if (route == null || route == "update") return
+    if (route == "update") return
     val later = { UpdateReminders.later(c, release.version) }
-    val outline = ContinuousRoundedRectangle(28.dp)
-    val palette = IosTheme.colors
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = later,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-            .shadow(12.dp, outline, clip = false)
-            .border(1.dp, palette.label.copy(alpha = .08f), outline),
-        shape = outline,
-        containerColor = palette.secondarySystemGroupedBackground.copy(alpha = 1f),
-        titleContentColor = palette.label,
-        textContentColor = palette.secondaryLabel,
+    UpdateDialogFrame(
+        onDismiss = later,
         title = { androidx.compose.material3.Text("Lunera " + release.version) },
         text = {
             androidx.compose.material3.Text(buildString {
@@ -200,5 +202,34 @@ fun UpdatePrompt(nav: NavHostController, route: String?) {
             InstallRequest.version.value = release.version
             nav.navigate("update") { launchSingleTop = true }
         }) { androidx.compose.material3.Text("Update") } }
+    )
+}
+
+/** Both the offer and the installed summary use the same inset surface. */
+@Composable
+internal fun UpdateDialogFrame(
+    onDismiss: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+    confirmButton: @Composable () -> Unit,
+) {
+    val outline = ContinuousRoundedRectangle(28.dp)
+    val palette = IosTheme.colors
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .shadow(12.dp, outline, clip = false)
+            .border(1.dp, palette.label.copy(alpha = .08f), outline),
+        shape = outline,
+        containerColor = palette.secondarySystemGroupedBackground.copy(alpha = 1f),
+        titleContentColor = palette.label,
+        textContentColor = palette.secondaryLabel,
+        title = title,
+        text = text,
+        dismissButton = dismissButton,
+        confirmButton = confirmButton,
     )
 }

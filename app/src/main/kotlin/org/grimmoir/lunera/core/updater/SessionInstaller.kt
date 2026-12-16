@@ -60,7 +60,10 @@ class InstallResult : BroadcastReceiver() {
                 if (prompt != null) SessionInstaller.confirmation.value = prompt
                 else SessionInstaller.error.value = "Open Software Update to retry installation."
             }
-            PackageInstaller.STATUS_SUCCESS -> SessionInstaller.confirmation.value = null
+            PackageInstaller.STATUS_SUCCESS -> {
+                SessionInstaller.confirmation.value = null
+                UpdateCompleted.afterInstall(context, this, sessionSucceeded = true)
+            }
             else -> {
                 SessionInstaller.confirmation.value = null
                 SessionInstaller.error.value = "Installation didn’t finish. Tap Install to retry."
