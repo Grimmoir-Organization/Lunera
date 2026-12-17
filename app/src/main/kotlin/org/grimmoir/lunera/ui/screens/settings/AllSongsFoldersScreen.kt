@@ -1,6 +1,10 @@
 package org.grimmoir.lunera.ui.screens.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
+import org.grimmoir.lunera.LocalPlayerAwareWindowInsets
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
@@ -29,6 +33,7 @@ fun AllSongsFoldersScreen(navController: NavController) {
     val folders by vm.folders.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var draft by remember { mutableStateOf<Set<String>?>(null) }
+    var saved by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -38,43 +43,71 @@ fun AllSongsFoldersScreen(navController: NavController) {
     val excluded = draft.orEmpty()
     val editable = draft != null && !saving
     androidx.activity.compose.BackHandler(saving) {}
-    SettingsLazyPage(navController, "Folders in All Songs", horizontalPadding = 16.dp, actions = {
-        TextButton(enabled = editable, onClick = {
+    val includedCount = folders.count { it.path !in excluded }
+    val bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
+    Box(Modifier.fillMaxSize()) {
+        SettingsLazyPage(
+            navController, "Folders in All Songs",
+            modifier = Modifier.fillMaxSize().padding(bottom = bottom + 80.dp),
+            horizontalPadding = 16.dp,
+        ) {
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("$includedCount of ${folders.size} selected", modifier = Modifier.weight(1f),
+                        style = AppTheme.typography.titleSmall)
+                    TextButton(onClick = {
+                        draft = emptySet()
+                        saved = false
+                        failed = false
+                    }, enabled = editable && excluded.isNotEmpty()) { Text("Include all") }
+                }
+                Text("Unchecked folders stay in Folders and History.",
+                    style = AppTheme.typography.bodyMedium, color = AppTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 16.dp))
+                if (folders.isEmpty()) TextButton(onClick = { navController.navigate("settings/player/local_folders") }) {
+                    Text("Choose music folders")
+                }
+            }
+            items(folders, key = { it.path }) { folder ->
+                val included = folder.path !in excluded
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    .background(AppTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp))
+                    .toggleable(included, enabled = editable, role = Role.Checkbox) { checked ->
+                        draft = if (checked) draft.orEmpty() - folder.path else draft.orEmpty() + folder.path
+                        saved = false
+                        failed = false
+                    }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(folder.name, style = AppTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${folder.songIds.size} songs · " + StorageLabels.storageName(context, folder.storageId) + " / " + folder.relativePath,
+                            style = AppTheme.typography.bodySmall, color = AppTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Checkbox(checked = included, onCheckedChange = null)
+                }
+            }
+        }
+        Button(modifier = Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = bottom + 14.dp)
+            .fillMaxWidth().heightIn(min = 50.dp), enabled = editable && !saved, onClick = {
             saving = true
             scope.launch {
                 try {
                     context.dataStore.edit { it[ExcludedFromAllSongs] = excluded }
-                    navController.navigateUp()
+                    saved = true
+                    failed = false
                 } catch (_: java.io.IOException) {
                     failed = true
                 } finally {
                     saving = false
                 }
             }
-        }) { Text(if (saving) "Saving…" else "Done") }
-    }) {
-        item {
-            if (failed) Text("Couldn’t save the changes. Tap Done to retry.")
-            TextButton(onClick = { draft = emptySet() }, enabled = editable && excluded.isNotEmpty()) { Text("Include all") }
-            Text("New folders are included by default. Unchecked folders still play separately in Folders and appear in History.",
-                style = AppTheme.typography.bodyMedium, color = AppTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 16.dp))
-            if (folders.isEmpty()) TextButton(onClick = { navController.navigate("settings/player/local_folders") }) {
-                Text("Choose music folders")
-            }
-        }
-        items(folders, key = { it.path }) { folder ->
-            val included = folder.path !in excluded
-            Row(Modifier.fillMaxWidth().toggleable(included, enabled = editable, role = Role.Checkbox) { checked ->
-                draft = if (checked) draft.orEmpty() - folder.path else draft.orEmpty() + folder.path
-            }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(folder.name, style = AppTheme.typography.titleMedium)
-                    Text(StorageLabels.storageName(context, folder.storageId) + " / " + folder.relativePath + " · " + folder.songIds.size,
-                        style = AppTheme.typography.bodySmall, color = AppTheme.colorScheme.onSurfaceVariant)
-                }
-                Checkbox(checked = included, onCheckedChange = null)
-            }
+        }) {
+            Text(when {
+                saving -> "Saving…"
+                failed -> "Save failed · Retry"
+                saved -> "Saved"
+                else -> "Done"
+            })
         }
     }
 }

@@ -69,9 +69,6 @@ import org.grimmoir.lunera.constants.ShowHistoryButtonKey
 import org.grimmoir.lunera.constants.SongSortType
 import org.grimmoir.lunera.extensions.toMediaItem
 import org.grimmoir.lunera.playback.queues.ListQueue
-import org.grimmoir.lunera.ui.component.HideOnScrollFAB
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import org.grimmoir.lunera.ui.component.ListScrollRail
 import org.grimmoir.lunera.ui.component.LocalMenuState
 import org.grimmoir.lunera.ui.component.SongListItem
@@ -183,7 +180,6 @@ fun LocalSongsScreen(
     }
     val highlightColor = AppTheme.colorScheme.primary
 
-    val hazeState = remember { HazeState() }
     val pageInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val sideInset = pageInsets.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
 
@@ -229,12 +225,41 @@ fun LocalSongsScreen(
     val requester = remember { FocusRequester() }
     fun closeSearch() { keyboard?.hide(); finding = false; query = "" }
     androidx.activity.compose.BackHandler(finding) { closeSearch() }
+    fun shuffleSongs() {
+        playerConnection.playQueue(
+            ListQueue(
+                title = title,
+                items = sortedSongs.shuffled().map { it.toMediaItem() },
+            ),
+        )
+    }
+    fun focusSong() {
+        val position = target
+        if (position == null && hiddenFolder != null) {
+            navController.navigate("focus_folder/" + android.net.Uri.encode(hiddenFolder.path))
+        } else if (position != null) {
+            focusJob?.cancel()
+            focusJob = scope.launch {
+                pulse.snapTo(0f)
+                focusedId = null
+                if (kotlin.math.abs(lazyListState.firstVisibleItemIndex - position.rowIndex) > 12) {
+                    lazyListState.scrollToItem((position.rowIndex - 2).coerceAtLeast(0))
+                }
+                lazyListState.animateScrollToItem(position.rowIndex)
+                focusedId = position.songId
+                pulse.snapTo(1f)
+                delay(120)
+                pulse.animateTo(0f, tween(600))
+                focusedId = null
+            }
+        }
+    }
     val top = maxOf(pageInsets.calculateTopPadding(), if (detail) 60.dp else if (sideInset > 0.dp) 96.dp else 116.dp)
     Box(modifier = Modifier.fillMaxSize().background(if (org.grimmoir.lunera.ui.component.hasCustomHomeBackground()) androidx.compose.ui.graphics.Color.Transparent else AppTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().padding(
             start = sideInset, top = top,
             end = pageInsets.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
-            bottom = pageInsets.calculateBottomPadding(),
+            bottom = maxOf(pageInsets.calculateBottomPadding(), WindowInsets.ime.asPaddingValues().calculateBottomPadding()),
         )) {
             if (finding) {
                 LaunchedEffect(Unit) { requester.requestFocus() }
@@ -262,9 +287,16 @@ fun LocalSongsScreen(
             } else if (!loading && library?.state != LibraryState.Failed) Row(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter), verticalAlignment = Alignment.CenterVertically) {
                 if (!detail) Text(pluralStringResource(R.plurals.n_song, visibleSongs.size, visibleSongs.size), maxLines = 1, modifier = Modifier.weight(1f), style = AppTheme.typography.titleSmall)
                 if (detail) Spacer(Modifier.weight(1f))
-                IconButton(modifier = Modifier.size(48.dp), onClick = { finding = true }) { SymbolIcon(sf("magnifyingglass"), "Search songs") }
+                IconButton(onClick = { finding = true }) {
+                    SymbolIcon(sf("magnifyingglass"), "Search songs", size = 21.dp)
+                }
+                IconButton(onClick = { focusSong() }, enabled = target != null || hiddenFolder != null) {
+                    SymbolIcon(sf("scope"), "Focus song", size = 22.dp)
+                }
+                IconButton(onClick = { shuffleSongs() }, enabled = visibleSongs.isNotEmpty()) {
+                    Icon(painterResource(R.drawable.shuffle), "Shuffle", Modifier.size(22.dp))
+                }
                 if (detail && !custom && !collectionKey.startsWith("folder:")) androidx.compose.material3.TextButton(onClick = { setLocalOrder("") }) { Text("Reset") }
-                else Text("Sort by", style = AppTheme.typography.labelMedium)
                 SortPopupButton(
                     options = LocalSongSortOptions,
                     selected = sortType,
@@ -278,7 +310,7 @@ fun LocalSongsScreen(
             LazyColumn(
                 state = if (finding) resultState else lazyListState,
                 overscrollEffect = null,
-                modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = listAlpha.value }.hazeSource(hazeState),
+                modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = listAlpha.value },
             ) {
                 item(key = "header", contentType = "header") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter)) {
@@ -286,7 +318,6 @@ fun LocalSongsScreen(
                             CollectionBanner(collectionKey, title, visibleSongs.size, art, chooseBanner) { navController.navigateUp() }
                             actions()
                         }
-
                     }
                 }
 
@@ -375,7 +406,7 @@ fun LocalSongsScreen(
                                 if (song.id == mediaMetadata?.id && AllSongsPolicy.sameQueue(songIds, playerConnection.player.mediaItemCount) {
                                         playerConnection.player.getMediaItemAt(it).mediaId
                                     }) {
-                                    playerConnection.togglePlayPause()
+                                    if (!finding || !isPlaying) playerConnection.togglePlayPause()
                                 } else {
                                     val ordered = currentSongs
                                     val start = ordered.indexOfFirst { it.id == song.id }
@@ -401,42 +432,6 @@ fun LocalSongsScreen(
             sectionIndexMap = sectionIndexMap,
         )
 
-        HideOnScrollFAB(
-            visible = !finding && visibleSongs.isNotEmpty(),
-            lazyListState = lazyListState,
-            icon = R.drawable.shuffle,
-            onClick = {
-                playerConnection.playQueue(
-                    ListQueue(
-                        title = title,
-                        items = sortedSongs.shuffled().map { it.toMediaItem() },
-                    ),
-                )
-            },
-            hazeState = hazeState,
-            onFocusClick = {
-                val position = target
-                if (position == null && hiddenFolder != null) {
-                    navController.navigate("focus_folder/" + android.net.Uri.encode(hiddenFolder.path))
-                } else if (position != null) {
-                    focusJob?.cancel()
-                    focusJob = scope.launch {
-                        pulse.snapTo(0f)
-                        focusedId = null
-                        if (kotlin.math.abs(lazyListState.firstVisibleItemIndex - position.rowIndex) > 12) {
-                            lazyListState.scrollToItem((position.rowIndex - 2).coerceAtLeast(0))
-                        }
-                        lazyListState.animateScrollToItem(position.rowIndex)
-                        focusedId = position.songId
-                        pulse.snapTo(1f)
-                        delay(120)
-                        pulse.animateTo(0f, tween(600))
-                        focusedId = null
-                    }
-                }
-            },
-            focusEnabled = target != null || hiddenFolder != null,
-        )
     }
 }
 

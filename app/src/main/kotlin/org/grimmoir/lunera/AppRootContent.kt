@@ -296,9 +296,12 @@ internal fun AppRootContent(
             val (slimNav) = rememberPreference(SlimNavBarKey, defaultValue = false)
             val (appleMusicUi) = rememberPreference(AppleMusicUiKey, defaultValue = true)
             val floatingNavigationItems = navItems.floatingNavigationItems
-            // Expand only at the list top; collapse as soon as the list scrolls away.
+            // The song list reserves the expanded player height. Keep every tab accessible.
+            val listRoute = navBackStackEntry?.destination?.route.orEmpty()
+            val pinLibraryBar = listRoute == Screens.Songs.route || listRoute.startsWith("local_folder/") ||
+                listRoute.startsWith("focus_folder/") || listRoute.contains("playlist/")
             val floatingNavBarScrollConnection = rememberFloatingTabBarScrollConnection(
-                inlineBehavior = FloatingTabBarInlineBehavior.ExpandedAtTopOnly,
+                inlineBehavior = if (pinLibraryBar) FloatingTabBarInlineBehavior.Never else FloatingTabBarInlineBehavior.ExpandedAtTopOnly,
             )
             val glassConfigState = rememberGlassConfigState(artworkChromeDark)
             val glassEffectConfig = glassConfigState.config
