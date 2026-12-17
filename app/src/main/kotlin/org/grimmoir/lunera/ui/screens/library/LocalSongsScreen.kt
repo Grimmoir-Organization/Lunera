@@ -183,8 +183,6 @@ fun LocalSongsScreen(
     }
     val highlightColor = AppTheme.colorScheme.primary
 
-    // Progressive top blur so the list dissolves under the status bar instead
-    // of cutting off hard — same technique as the rest of the app's screens.
     val hazeState = remember { HazeState() }
     val pageInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val sideInset = pageInsets.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
@@ -193,27 +191,30 @@ fun LocalSongsScreen(
     // change can never start the queue from the previous order.
     val currentSongs by androidx.compose.runtime.rememberUpdatedState(sortedSongs)
 
-    // This tab has no page behind it in local mode, so it paints its own light or dark background.
     var finding by remember { mutableStateOf(openFind) }
     var query by remember { mutableStateOf("") }
-    // Key results to the current query so an old hit cannot move a newer search.
-    var hit by remember(query, visibleSongs) { mutableStateOf<Int?>(null) }
-    var searched by remember(query, visibleSongs) { mutableStateOf(false) }
-    LaunchedEffect(query, visibleSongs) {
-        val terms = localSongSearchTerms(query)
-        if (terms.isEmpty()) return@LaunchedEffect
-        delay(100)
-        hit = withContext(Dispatchers.Default) {
-            visibleSongs.indices.firstOrNull { i ->
-                val track = visibleSongs[i]
-                matchesLocalSongSearch(terms, track.title, track.artists.map { it.name }, track.song.albumName)
+    // Keep the original scroll position and queue independent of the results.
+    val resultState = rememberLazyListState()
+    val terms = remember(query) { localSongSearchTerms(query) }
+    var results by remember(terms, visibleSongs) {
+        mutableStateOf<List<Song>?>(if (terms.isEmpty()) visibleSongs else null)
+    }
+    LaunchedEffect(terms, visibleSongs, finding) {
+        if (!finding) return@LaunchedEffect
+        resultState.scrollToItem(0)
+        if (terms.isNotEmpty()) {
+            results = withContext(Dispatchers.Default) {
+                filterLocalSongs(visibleSongs, terms) { track, words ->
+                    matchesLocalSongSearch(words, track.title, track.artists.map { it.name }, track.song.albumName)
+                }
             }
         }
-        searched = true
     }
+    val displayed = if (finding) results.orEmpty() else visibleSongs
     var opening by remember { mutableStateOf(focusOnOpen) }
-    LaunchedEffect(hit, query, if (opening) target else null, opening) {
-        val row = hit?.plus(1) ?: (if (opening) target?.rowIndex else null) ?: return@LaunchedEffect
+    LaunchedEffect(if (opening) target else null, opening) {
+        if (!opening) return@LaunchedEffect
+        val row = target?.rowIndex ?: return@LaunchedEffect
         lazyListState.scrollToItem(row, -((lazyListState.layoutInfo.viewportEndOffset - lazyListState.layoutInfo.beforeContentPadding).coerceAtLeast(0) / 4))
         if (opening) {
             focusedId = target?.songId
@@ -226,171 +227,176 @@ fun LocalSongsScreen(
     }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val requester = remember { FocusRequester() }
-    fun closeSearch() { finding = false; query = "" }
+    fun closeSearch() { keyboard?.hide(); finding = false; query = "" }
     androidx.activity.compose.BackHandler(finding) { closeSearch() }
     val top = maxOf(pageInsets.calculateTopPadding(), if (detail) 60.dp else if (sideInset > 0.dp) 96.dp else 116.dp)
     Box(modifier = Modifier.fillMaxSize().background(if (org.grimmoir.lunera.ui.component.hasCustomHomeBackground()) androidx.compose.ui.graphics.Color.Transparent else AppTheme.colorScheme.background)) {
-        LazyColumn(
-            state = lazyListState,
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = listAlpha.value }.hazeSource(hazeState),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = sideInset,
-                top = top + if (finding) 60.dp else 0.dp,
-                end = pageInsets.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
-                bottom = pageInsets.calculateBottomPadding() + 104.dp,
-            ),
-        ) {
-            item(key = "header", contentType = "header") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter)) {
-                    if (detail) {
-                        CollectionBanner(collectionKey, title, visibleSongs.size, art, chooseBanner) { navController.navigateUp() }
-                        actions()
-                    }
-                    if (!finding && !loading && library?.state != LibraryState.Failed) Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!detail) Text(pluralStringResource(R.plurals.n_song, visibleSongs.size, visibleSongs.size), maxLines = 1, modifier = Modifier.weight(1f), style = AppTheme.typography.titleSmall)
-                        if (detail) Spacer(Modifier.weight(1f))
-                        IconButton(modifier = Modifier.size(48.dp), onClick = { finding = true }) { SymbolIcon(sf("magnifyingglass"), "Find song") }
-                        if (detail && !custom && !collectionKey.startsWith("folder:")) androidx.compose.material3.TextButton(onClick = { setLocalOrder("") }) { Text("Reset") }
-                        else Text("Sort by", style = AppTheme.typography.labelMedium)
-                        SortPopupButton(
-                            options = LocalSongSortOptions,
-                            selected = sortType,
-                            descending = sortDescending,
-                            onSelectedChange = { if (detail) setLocalOrder(it.name) else setOrder(it) },
-                            onDescendingChange = {
-                                if (detail) { setLocalReverse(it); setLocalOrder(sortType.name) } else setReverse(it)
-                            },
+        Column(Modifier.fillMaxSize().padding(
+            start = sideInset, top = top,
+            end = pageInsets.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+            bottom = pageInsets.calculateBottomPadding(),
+        )) {
+            if (finding) {
+                LaunchedEffect(Unit) { requester.requestFocus() }
+                Row(Modifier.padding(horizontal = 12.dp)
+                    .fillMaxWidth().background(AppTheme.colorScheme.surface, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        if (query.isEmpty()) Text("Search songs", color = AppTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterStart))
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
+                            textStyle = AppTheme.typography.bodyMedium.copy(color = AppTheme.colorScheme.onSurface),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(AppTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth().focusRequester(requester).padding(vertical = 14.dp),
                         )
                     }
-                }
-            }
-
-            if (!loading && visibleSongs.isEmpty() && hiddenFolder != null && audioPermission.granted) {
-                item("focus_hidden") {
-                    androidx.compose.material3.TextButton(onClick = {
-                        navController.navigate("focus_folder/" + android.net.Uri.encode(hiddenFolder.path))
-                    }) { Text("Focus Song · " + hiddenFolder.name) }
-                }
-            }
-            if (!audioPermission.granted) {
-                item(key = "permission", contentType = "local_access") {
-                    org.grimmoir.lunera.ui.screens.library.apple.LocalAccessCard(
-                        blocked = audioPermission.blocked,
-                        onAllow = audioPermission.request,
-                    )
-                }
-            } else if (loading && showProgress) {
-                item("loading") {
-                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp))
+                    if (results != null && terms.isNotEmpty()) Text(displayed.size.toString(), style = AppTheme.typography.labelMedium)
+                    IconButton(modifier = Modifier.size(48.dp), onClick = { closeSearch() }) {
+                        SymbolIcon(sf("xmark"), "Close search", size = 18.dp)
                     }
                 }
-            } else if (library?.state == LibraryState.Failed) {
-                item("retry") {
-                    androidx.compose.material3.TextButton(onClick = { LuneraLibraryMonitor.request() }) {
-                        Text("Couldn’t read your library. Try again")
+            } else if (!loading && library?.state != LibraryState.Failed) Row(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter), verticalAlignment = Alignment.CenterVertically) {
+                if (!detail) Text(pluralStringResource(R.plurals.n_song, visibleSongs.size, visibleSongs.size), maxLines = 1, modifier = Modifier.weight(1f), style = AppTheme.typography.titleSmall)
+                if (detail) Spacer(Modifier.weight(1f))
+                IconButton(modifier = Modifier.size(48.dp), onClick = { finding = true }) { SymbolIcon(sf("magnifyingglass"), "Search songs") }
+                if (detail && !custom && !collectionKey.startsWith("folder:")) androidx.compose.material3.TextButton(onClick = { setLocalOrder("") }) { Text("Reset") }
+                else Text("Sort by", style = AppTheme.typography.labelMedium)
+                SortPopupButton(
+                    options = LocalSongSortOptions,
+                    selected = sortType,
+                    descending = sortDescending,
+                    onSelectedChange = { if (detail) setLocalOrder(it.name) else setOrder(it) },
+                    onDescendingChange = {
+                        if (detail) { setLocalReverse(it); setLocalOrder(sortType.name) } else setReverse(it)
+                    },
+                )
+            }
+            LazyColumn(
+                state = if (finding) resultState else lazyListState,
+                overscrollEffect = null,
+                modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = listAlpha.value }.hazeSource(hazeState),
+            ) {
+                item(key = "header", contentType = "header") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter)) {
+                        if (detail && !finding) {
+                            CollectionBanner(collectionKey, title, visibleSongs.size, art, chooseBanner) { navController.navigateUp() }
+                            actions()
+                        }
+
                     }
                 }
-            } else if (library?.state == LibraryState.Empty) {
-                item(key = "empty", contentType = "local_access") {
-                    org.grimmoir.lunera.ui.component.LocalMusicEmptyState(onScan = { navController.navigate("settings/player/local_folders") })
-                }
-            } else if (library?.state == LibraryState.Filtered) {
-                item("filter_empty") {
-                    androidx.compose.material3.TextButton(
-                        onClick = { navController.navigate("settings/player/all_songs_folders") },
-                        modifier = Modifier.padding(AppleTokens.Gutter),
-                    ) { Text("Choose folders in All Songs") }
-                }
-            }
 
-            itemsIndexed(
-                items = visibleSongs,
-                key = { _, song -> song.id },
-                contentType = { _, _ -> "song" },
-            ) { index, song ->
-                SongListItem(
-                    song = song,
-                    isActive = song.id == mediaMetadata?.id,
-                    isPlaying = song.id == mediaMetadata?.id && isPlaying,
-                    // On-device files carry neither a like state nor a download state.
-                    showLikedIcon = false,
-                    subtitleColor = AppTheme.colorScheme.onSurface.copy(alpha = .82f),
-                    showDownloadIcon = false,
-                    shape = listItemShape(index, sortedSongs.size),
-                    trailingContent = {
-                        Row {
-                        rowActions(song, custom)
-                        IconButton(
-                            onClick = {
-                                menuState.show(opaqueSurface = true) {
-                                    SongMenu(
-                                        originalSong = song,
-                                        navController = navController,
-                                        onDismiss = menuState::dismiss,
+                if (!loading && visibleSongs.isEmpty() && hiddenFolder != null && audioPermission.granted) {
+                    item("focus_hidden") {
+                        androidx.compose.material3.TextButton(onClick = {
+                            navController.navigate("focus_folder/" + android.net.Uri.encode(hiddenFolder.path))
+                        }) { Text("Focus Song · " + hiddenFolder.name) }
+                    }
+                }
+                if (!audioPermission.granted) {
+                    item(key = "permission", contentType = "local_access") {
+                        org.grimmoir.lunera.ui.screens.library.apple.LocalAccessCard(
+                            blocked = audioPermission.blocked,
+                            onAllow = audioPermission.request,
+                        )
+                    }
+                } else if (loading && showProgress) {
+                    item("loading") {
+                        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp))
+                        }
+                    }
+                } else if (library?.state == LibraryState.Failed) {
+                    item("retry") {
+                        androidx.compose.material3.TextButton(onClick = { LuneraLibraryMonitor.request() }) {
+                            Text("Couldn’t read your library. Try again")
+                        }
+                    }
+                } else if (library?.state == LibraryState.Empty) {
+                    item(key = "empty", contentType = "local_access") {
+                        org.grimmoir.lunera.ui.component.LocalMusicEmptyState(onScan = { navController.navigate("settings/player/local_folders") })
+                    }
+                } else if (library?.state == LibraryState.Filtered) {
+                    item("filter_empty") {
+                        androidx.compose.material3.TextButton(
+                            onClick = { navController.navigate("settings/player/all_songs_folders") },
+                            modifier = Modifier.padding(AppleTokens.Gutter),
+                        ) { Text("Choose folders in All Songs") }
+                    }
+                }
+
+                if (finding && terms.isNotEmpty() && results?.isEmpty() == true && visibleSongs.isNotEmpty()) {
+                    item("no_matches") { Text("No matching songs", modifier = Modifier.padding(AppleTokens.Gutter)) }
+                }
+                itemsIndexed(
+                    items = displayed,
+                    key = { _, song -> song.id },
+                    contentType = { _, _ -> "song" },
+                ) { index, song ->
+                    SongListItem(
+                        song = song,
+                        isActive = song.id == mediaMetadata?.id,
+                        isPlaying = song.id == mediaMetadata?.id && isPlaying,
+                        // On-device files carry neither a like state nor a download state.
+                        showLikedIcon = false,
+                        subtitleColor = AppTheme.colorScheme.onSurface.copy(alpha = .82f),
+                        showDownloadIcon = false,
+                        shape = listItemShape(index, displayed.size),
+                        trailingContent = {
+                            Row {
+                            rowActions(song, custom)
+                            IconButton(
+                                onClick = {
+                                    menuState.show(opaqueSurface = true) {
+                                        SongMenu(
+                                            originalSong = song,
+                                            navController = navController,
+                                            onDismiss = menuState::dismiss,
+                                        )
+                                    }
+                                },
+                            ) {
+                                SymbolIcon(bounceOnEnter = true, symbol = sf("ellipsis"), contentDescription = "Song options")
+                            }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .drawWithContent {
+                                drawContent()
+                                if (focusedId == song.id) drawRoundRect(highlightColor.copy(alpha = 0.28f * pulse.value), cornerRadius = CornerRadius(14.dp.toPx()))
+                            }
+                            .bounceClick {
+                                if (finding) keyboard?.hide()
+                                if (song.id == mediaMetadata?.id && AllSongsPolicy.sameQueue(songIds, playerConnection.player.mediaItemCount) {
+                                        playerConnection.player.getMediaItemAt(it).mediaId
+                                    }) {
+                                    playerConnection.togglePlayPause()
+                                } else {
+                                    val ordered = currentSongs
+                                    val start = ordered.indexOfFirst { it.id == song.id }
+                                    if (start < 0) return@bounceClick
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = title,
+                                            items = ordered.map { it.toMediaItem() },
+                                            startIndex = start,
+                                        ),
                                     )
                                 }
                             },
-                        ) {
-                            SymbolIcon(bounceOnEnter = true, symbol = sf("ellipsis"), contentDescription = "Song options")
-                        }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .drawWithContent {
-                            drawContent()
-                            if (hit == index) drawRoundRect(highlightColor.copy(alpha = .32f), cornerRadius = CornerRadius(14.dp.toPx()))
-                            if (focusedId == song.id) drawRoundRect(highlightColor.copy(alpha = 0.28f * pulse.value), cornerRadius = CornerRadius(14.dp.toPx()))
-                        }
-                        .bounceClick {
-                            if (song.id == mediaMetadata?.id && AllSongsPolicy.sameQueue(songIds, playerConnection.player.mediaItemCount) {
-                                    playerConnection.player.getMediaItemAt(it).mediaId
-                                }) {
-                                playerConnection.togglePlayPause()
-                            } else {
-                                val ordered = currentSongs
-                                val start = ordered.indexOfFirst { it.id == song.id }
-                                if (start < 0) return@bounceClick
-                                playerConnection.playQueue(
-                                    ListQueue(
-                                        title = title,
-                                        items = ordered.map { it.toMediaItem() },
-                                        startIndex = start,
-                                    ),
-                                )
-                            }
-                        },
-                )
+                    )
+                }
             }
         }
 
-        if (finding) {
-            LaunchedEffect(Unit) { requester.requestFocus() }
-            Row(Modifier.padding(start = sideInset + 12.dp, top = top, end = 12.dp)
-                .fillMaxWidth().background(AppTheme.colorScheme.surface, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
-                verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    if (query.isEmpty()) Text("Search songs", color = AppTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterStart))
-                    androidx.compose.foundation.text.BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
-                        textStyle = AppTheme.typography.bodyMedium.copy(color = AppTheme.colorScheme.onSurface),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(AppTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth().focusRequester(requester).padding(vertical = 14.dp),
-                    )
-                }
-                if (searched && hit == null) Text("No match", style = AppTheme.typography.labelMedium)
-                IconButton(modifier = Modifier.size(48.dp), onClick = { closeSearch() }) {
-                    SymbolIcon(sf("xmark"), "Close search", size = 18.dp)
-                }
-            }
-        }
         if (!finding && visibleSongs.isNotEmpty()) ListScrollRail(
             lazyListState = lazyListState,
+            modifier = Modifier.padding(top = 52.dp),
             itemCount = visibleSongs.size,
             sectionIndexMap = sectionIndexMap,
         )

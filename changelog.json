@@ -1,8 +1,8 @@
 {
-  "description": "Lunera 2.1.10.2 · Update dialogs",
+  "description": "Lunera 2.1.10.3 · Library and search",
   "image": "",
   "changelog": [
-    {"title":"Fixed","items":["What’s new waits for the logo to finish and leaves space on both sides of the screen."]},
-    {"title":"Improved","items":["If Android keeps Lunera closed after an in-app update, tap the quiet notification to reopen it."]}
+    {"title":"Search","items":["Search stays visible while scrolling. See all matching songs as you type, tap one to play, and use X to return to your previous position."]},
+    {"title":"Library","items":["Tap Done in Folders in All Songs to apply your choices together without restarting.","Song lists stop at the edges and stay clear of the search bar and player."]}
   ]
 }

@@ -31,4 +31,15 @@ class LocalSongSearchTest {
         assertFalse(matchesLocalSongSearch(localSongSearchTerms("!!!"), "Quiet", emptyList(), null))
         assertEquals(emptyList<String>(), localSongSearchTerms("   "))
     }
+
+    @Test
+    fun keepsEveryMatchingIdInOrderAndRestoresAllSongsOnClear() {
+        val songs = listOf(7 to "Try", 9 to "Other", 11 to "Try", 15 to "Try")
+        fun ids(query: String) = filterLocalSongs(songs, localSongSearchTerms(query)) { song, words ->
+            matchesLocalSongSearch(words, song.second, emptyList(), null)
+        }.map { it.first }
+        assertEquals(listOf(7, 11, 15), ids("try"))
+        assertTrue(ids("absent").isEmpty())
+        assertEquals(listOf(7, 9, 11, 15), ids(""))
+    }
 }

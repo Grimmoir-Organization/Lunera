@@ -18,3 +18,7 @@ internal fun matchesLocalSongSearch(
         artists.any { it.contains(term, ignoreCase = true) } ||
         album?.contains(term, ignoreCase = true) == true
 }
+
+internal inline fun <T> filterLocalSongs(
+    songs: List<T>, terms: List<String>, matches: (T, List<String>) -> Boolean,
+): List<T> = if (terms.isEmpty()) songs else songs.filter { matches(it, terms) }

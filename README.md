@@ -61,7 +61,7 @@ Lunera plays audio stored on the device. Listening, searching, managing playlist
 
 If you scan Music, Albums and Podcasts and exclude Podcasts from All Songs, the Podcasts folder remains playable. Starting a song there queues that folder. Starting a song from All Songs queues the included folders. Changing the filter preserves an existing queue.
 
-- **All Songs, Folders and Playlists** share sorting, in-list search, Focus and Shuffle. Searching locates a track without replacing the playback queue. Focus can open the playing song's folder when it is outside All Songs.
+- **All Songs, Folders and Playlists** share sorting, in-list search, Focus and Shuffle. Search stays visible and filters all matching tracks as you type. Tap a result to play it in collection order. X restores the original list position. Focus can open the playing song's folder when it is outside All Songs.
 - **History** covers plays across the library. Pausing ends a timed segment. Resuming the same listen continues it without double-counting a play.
 - **Player** supports seeking, repeat, queue management, favourites, lyrics, sleep timer, speed, pitch, transitions and equalizer settings. Android media controls and widgets communicate with the playback service.
 - **Appearance** includes light and dark themes, player layouts, custom media backgrounds and editable collection banners. Images and videos used as backgrounds are local media.

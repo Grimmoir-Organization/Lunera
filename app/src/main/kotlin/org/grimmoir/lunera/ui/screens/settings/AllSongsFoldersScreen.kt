@@ -15,6 +15,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import org.grimmoir.lunera.ui.ios.compat.*
 import org.grimmoir.lunera.ui.screens.library.LocalMusicViewModel
 import org.grimmoir.lunera.utils.StorageLabels
@@ -27,14 +28,34 @@ fun AllSongsFoldersScreen(navController: NavController) {
     val vm: LocalMusicViewModel = androidx.hilt.navigation.compose.hiltViewModel()
     val folders by vm.folders.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val prefs by context.dataStore.data.collectAsStateWithLifecycle(initialValue = androidx.datastore.preferences.core.emptyPreferences())
-    val excluded = prefs[ExcludedFromAllSongs].orEmpty()
+    var draft by remember { mutableStateOf<Set<String>?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(context) {
+        draft = context.dataStore.data.first()[ExcludedFromAllSongs].orEmpty()
+    }
+    val excluded = draft.orEmpty()
+    val editable = draft != null && !saving
+    androidx.activity.compose.BackHandler(saving) {}
     SettingsLazyPage(navController, "Folders in All Songs", horizontalPadding = 16.dp, actions = {
-        TextButton(onClick = { scope.launch { context.dataStore.edit { it.remove(ExcludedFromAllSongs) } } },
-            enabled = excluded.isNotEmpty()) { Text("Include all") }
+        TextButton(enabled = editable, onClick = {
+            saving = true
+            scope.launch {
+                try {
+                    context.dataStore.edit { it[ExcludedFromAllSongs] = excluded }
+                    navController.navigateUp()
+                } catch (_: java.io.IOException) {
+                    failed = true
+                } finally {
+                    saving = false
+                }
+            }
+        }) { Text(if (saving) "Saving…" else "Done") }
     }) {
         item {
+            if (failed) Text("Couldn’t save the changes. Tap Done to retry.")
+            TextButton(onClick = { draft = emptySet() }, enabled = editable && excluded.isNotEmpty()) { Text("Include all") }
             Text("New folders are included by default. Unchecked folders still play separately in Folders and appear in History.",
                 style = AppTheme.typography.bodyMedium, color = AppTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 16.dp))
@@ -44,13 +65,8 @@ fun AllSongsFoldersScreen(navController: NavController) {
         }
         items(folders, key = { it.path }) { folder ->
             val included = folder.path !in excluded
-            Row(Modifier.fillMaxWidth().toggleable(included, role = Role.Checkbox) { checked ->
-                scope.launch {
-                    context.dataStore.edit {
-                        val previous = it[ExcludedFromAllSongs].orEmpty()
-                        it[ExcludedFromAllSongs] = if (checked) previous - folder.path else previous + folder.path
-                    }
-                }
+            Row(Modifier.fillMaxWidth().toggleable(included, enabled = editable, role = Role.Checkbox) { checked ->
+                draft = if (checked) draft.orEmpty() - folder.path else draft.orEmpty() + folder.path
             }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(folder.name, style = AppTheme.typography.titleMedium)

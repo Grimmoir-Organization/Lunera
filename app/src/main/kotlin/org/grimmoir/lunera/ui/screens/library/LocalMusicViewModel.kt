@@ -76,7 +76,8 @@ class LocalMusicViewModel @Inject constructor(
         val visible = if (hidden.isEmpty()) rows else
             AllSongsPolicy.filter(rows, index.associate { it.path to it.songIds }, hidden) { it.id }
         LibraryPage(visible, libraryState(rows.size, visible.size, scan))
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000),
+    // Keep applying committed folder changes while Settings covers the library.
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily,
         LibraryPage(emptyList(), LibraryState.Loading))
 
     val lastPlayed = callbackFlow {
