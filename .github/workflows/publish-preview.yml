@@ -24,9 +24,11 @@ jobs:
           test "$target" = "$(gh api "repos/$GH_REPO/git/ref/heads/develop" --jq .object.sha)"
           gh api "repos/$GH_REPO/contents/changelog.json?ref=$target" --jq .content | base64 -d >changelog.json
           version=$(jq -er '.version' manifest.json)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
           gh api "repos/$GH_REPO/contents/version.properties?ref=$target" --jq .content | base64 -d >version.properties
-          test "$version" = "$(awk -F= '/^VERSION_(MAJOR|MINOR|PATCH)=/{print $2}' version.properties | paste -sd .)"
+          test "$version" = "$(awk -F= '/^VERSION_(MAJOR|MINOR|PATCH)=/{print $2} /^VERSION_REVISION=/ && $2+0>0 {print $2}' version.properties | paste -sd .)"
+          code=$(awk -F= '/^VERSION_CODE=/{print $2}' version.properties)
+          [[ "$code" =~ ^[0-9]+$ ]]
           apk="Lunera-$version.apk"
           jq -er '.parts[]' manifest.json >parts
           while read -r part; do
@@ -38,7 +40,7 @@ jobs:
           "$tools" verify --print-certs "$apk" >cert.txt
           grep -F 'certificate SHA-256 digest: 54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640' cert.txt
           "$(dirname "$tools")/aapt2" dump badging "$apk" >badging.txt
-          grep -F "package: name='org.grimmoir.lunera'" badging.txt | grep -F "versionName='$version'"
+          grep -F "package: name='org.grimmoir.lunera'" badging.txt | grep -F "versionCode='$code'" | grep -F "versionName='$version'"
           unzip -p "$apk" assets/changelog.json | cmp - changelog.json
           jq -r '.changelog[] | "## " + .title, (.items[] | "- " + .), ""' changelog.json >notes.md
           echo "SHA-256 $digest" >>notes.md
