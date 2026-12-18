@@ -296,12 +296,9 @@ internal fun AppRootContent(
             val (slimNav) = rememberPreference(SlimNavBarKey, defaultValue = false)
             val (appleMusicUi) = rememberPreference(AppleMusicUiKey, defaultValue = true)
             val floatingNavigationItems = navItems.floatingNavigationItems
-            // The song list reserves the expanded player height. Keep every tab accessible.
-            val listRoute = navBackStackEntry?.destination?.route.orEmpty()
-            val pinLibraryBar = listRoute == Screens.Songs.route || listRoute.startsWith("local_folder/") ||
-                listRoute.startsWith("focus_folder/") || listRoute.contains("playlist/")
+            // Expand only at the list top; collapse as soon as the list scrolls away.
             val floatingNavBarScrollConnection = rememberFloatingTabBarScrollConnection(
-                inlineBehavior = if (pinLibraryBar) FloatingTabBarInlineBehavior.Never else FloatingTabBarInlineBehavior.ExpandedAtTopOnly,
+                inlineBehavior = FloatingTabBarInlineBehavior.ExpandedAtTopOnly,
             )
             val glassConfigState = rememberGlassConfigState(artworkChromeDark)
             val glassEffectConfig = glassConfigState.config
@@ -529,12 +526,14 @@ internal fun AppRootContent(
             // Reserve a separate row only when the collapsed mini player sits above the dismissed anchor.
             val reservesStandaloneMini = playerBottomSheetState.collapsedBound > playerBottomSheetState.dismissedBound &&
                 !playerBottomSheetState.isDismissed
+            // A folded bar displays its player inline. Reserve the second row only when visible.
+            val stackedAccessory = hasDockedPlayerAccessory && !floatingNavBarScrollConnection.isInline
             val playerAwareWindowInsets = remember(
                 bottomInset,
                 shouldShowNavigationBar,
                 reservesStandaloneMini,
                 showRail,
-                hasDockedPlayerAccessory,
+                stackedAccessory,
                 sideBarContentInset,
                 inSearchInputScreen,
             ) {
@@ -543,7 +542,7 @@ internal fun AppRootContent(
                     bottom += NavigationBarHeight
                 }
                 if (reservesStandaloneMini && !inSearchInputScreen) bottom += MiniPlayerHeight
-                if (hasDockedPlayerAccessory) bottom += DockedAccessoryHeight
+                if (stackedAccessory) bottom += DockedAccessoryHeight
                 windowsInsets
                     .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
                     .add(WindowInsets(top = AppBarHeight, bottom = bottom))

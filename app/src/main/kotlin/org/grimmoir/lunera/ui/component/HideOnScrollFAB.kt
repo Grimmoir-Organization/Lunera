@@ -45,8 +45,10 @@ fun BoxScope.HideOnScrollFAB(
     onFocusClick: (() -> Unit)? = null,
     focusEnabled: Boolean = true,
 ) {
+    // Use the list's own direction state. The controls must also return after a fling stops.
+    val showActions = !lazyListState.isScrollInProgress || lazyListState.lastScrolledBackward
     AnimatedVisibility(
-        visible = visible && lazyListState.isScrollingUp(),
+        visible = visible && showActions,
         enter = slideInVertically { it },
         exit = slideOutVertically { it },
         modifier =
@@ -87,7 +89,7 @@ fun BoxScope.HideOnScrollFAB(
             ) {
                 Icon(
                     painter = painterResource(icon),
-                    contentDescription = null,
+                    contentDescription = if (icon == R.drawable.shuffle) "Shuffle" else null,
                 )
             }
         }

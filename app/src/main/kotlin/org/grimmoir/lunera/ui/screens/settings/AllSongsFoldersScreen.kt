@@ -1,8 +1,6 @@
 package org.grimmoir.lunera.ui.screens.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextOverflow
 import org.grimmoir.lunera.LocalPlayerAwareWindowInsets
 import androidx.compose.foundation.lazy.items
@@ -70,13 +68,12 @@ fun AllSongsFoldersScreen(navController: NavController) {
             }
             items(folders, key = { it.path }) { folder ->
                 val included = folder.path !in excluded
-                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                    .background(AppTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp))
+                Row(Modifier.fillMaxWidth()
                     .toggleable(included, enabled = editable, role = Role.Checkbox) { checked ->
                         draft = if (checked) draft.orEmpty() - folder.path else draft.orEmpty() + folder.path
                         saved = false
                         failed = false
-                    }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(folder.name, style = AppTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${folder.songIds.size} songs · " + StorageLabels.storageName(context, folder.storageId) + " / " + folder.relativePath,

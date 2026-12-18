@@ -1,8 +1,8 @@
 {
-  "description": "Lunera 2.1.10.4 · Library controls",
+  "description": "Lunera 2.1.10.3 · Corrected preview (20116)",
   "image": "",
   "changelog": [
-    {"title":"All Songs","items":["Search, Focus, Shuffle and Sort stay above the songs. Scrolling keeps the navigation tabs visible.","Search results stay above the keyboard. Tapping the playing result keeps it playing."]},
-    {"title":"Folders in All Songs","items":["Review the selected count and tap Done at the bottom. Saved confirms the change without leaving the page."]}
+    {"title":"Library","items":["Focus and Shuffle float above the player again. Navigation folds as you scroll.","Search shows all matches. Close it to return to your place."]},
+    {"title":"Folders in All Songs","items":["Tap Done at the bottom to apply folder choices without leaving the screen or restarting Lunera."]}
   ]
 }

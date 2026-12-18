@@ -3,7 +3,9 @@
  * Licensed under GPL-3.0 | See git history for contributors
  */
 package org.grimmoir.lunera.ui.screens.library
-import org.grimmoir.lunera.ui.ios.compat.Icon
+import org.grimmoir.lunera.ui.component.HideOnScrollFAB
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import com.composables.sfsymbols.SfSymbols
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
@@ -94,6 +96,7 @@ import org.grimmoir.lunera.utils.rememberPreference
  * instead of a database round-trip and a fresh Flow emission.
  */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun LocalSongsScreen(
     navController: NavController,
     source: List<Song>? = null,
@@ -180,6 +183,7 @@ fun LocalSongsScreen(
     }
     val highlightColor = AppTheme.colorScheme.primary
 
+    val hazeState = remember { HazeState() }
     val pageInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val sideInset = pageInsets.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
 
@@ -210,7 +214,7 @@ fun LocalSongsScreen(
     var opening by remember { mutableStateOf(focusOnOpen) }
     LaunchedEffect(if (opening) target else null, opening) {
         if (!opening) return@LaunchedEffect
-        val row = target?.rowIndex ?: return@LaunchedEffect
+        val row = (target?.rowIndex ?: return@LaunchedEffect) + if (detail) 1 else 0
         lazyListState.scrollToItem(row, -((lazyListState.layoutInfo.viewportEndOffset - lazyListState.layoutInfo.beforeContentPadding).coerceAtLeast(0) / 4))
         if (opening) {
             focusedId = target?.songId
@@ -245,13 +249,34 @@ fun LocalSongsScreen(
                 if (kotlin.math.abs(lazyListState.firstVisibleItemIndex - position.rowIndex) > 12) {
                     lazyListState.scrollToItem((position.rowIndex - 2).coerceAtLeast(0))
                 }
-                lazyListState.animateScrollToItem(position.rowIndex)
+                val headerPx = if (detail) with(lazyListState.layoutInfo) {
+                    visibleItemsInfo.firstOrNull { it.key == "collection_controls" }?.size
+                } ?: 0 else 0
+                lazyListState.animateScrollToItem(position.rowIndex + (if (detail) 1 else 0), -headerPx)
                 focusedId = position.songId
                 pulse.snapTo(1f)
                 delay(120)
                 pulse.animateTo(0f, tween(600))
                 focusedId = null
             }
+        }
+    }
+    val songControls: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter), verticalAlignment = Alignment.CenterVertically) {
+            if (!detail) Text(pluralStringResource(R.plurals.n_song, visibleSongs.size, visibleSongs.size), maxLines = 1, modifier = Modifier.weight(1f), style = AppTheme.typography.titleSmall)
+            if (detail) Spacer(Modifier.weight(1f))
+            IconButton(modifier = Modifier.size(48.dp), onClick = { finding = true }) { SymbolIcon(sf("magnifyingglass"), "Search songs") }
+            if (detail && !custom && !collectionKey.startsWith("folder:")) androidx.compose.material3.TextButton(onClick = { setLocalOrder("") }) { Text("Reset") }
+            else Text("Sort by", style = AppTheme.typography.labelMedium)
+            SortPopupButton(
+                options = LocalSongSortOptions,
+                selected = sortType,
+                descending = sortDescending,
+                onSelectedChange = { if (detail) setLocalOrder(it.name) else setOrder(it) },
+                onDescendingChange = {
+                    if (detail) { setLocalReverse(it); setLocalOrder(sortType.name) } else setReverse(it)
+                },
+            )
         }
     }
     val top = maxOf(pageInsets.calculateTopPadding(), if (detail) 60.dp else if (sideInset > 0.dp) 96.dp else 116.dp)
@@ -284,33 +309,13 @@ fun LocalSongsScreen(
                         SymbolIcon(sf("xmark"), "Close search", size = 18.dp)
                     }
                 }
-            } else if (!loading && library?.state != LibraryState.Failed) Row(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter), verticalAlignment = Alignment.CenterVertically) {
-                if (!detail) Text(pluralStringResource(R.plurals.n_song, visibleSongs.size, visibleSongs.size), maxLines = 1, modifier = Modifier.weight(1f), style = AppTheme.typography.titleSmall)
-                if (detail) Spacer(Modifier.weight(1f))
-                IconButton(onClick = { finding = true }) {
-                    SymbolIcon(sf("magnifyingglass"), "Search songs", size = 21.dp)
-                }
-                IconButton(onClick = { focusSong() }, enabled = target != null || hiddenFolder != null) {
-                    SymbolIcon(sf("scope"), "Focus song", size = 22.dp)
-                }
-                IconButton(onClick = { shuffleSongs() }, enabled = visibleSongs.isNotEmpty()) {
-                    Icon(painterResource(R.drawable.shuffle), "Shuffle", Modifier.size(22.dp))
-                }
-                if (detail && !custom && !collectionKey.startsWith("folder:")) androidx.compose.material3.TextButton(onClick = { setLocalOrder("") }) { Text("Reset") }
-                SortPopupButton(
-                    options = LocalSongSortOptions,
-                    selected = sortType,
-                    descending = sortDescending,
-                    onSelectedChange = { if (detail) setLocalOrder(it.name) else setOrder(it) },
-                    onDescendingChange = {
-                        if (detail) { setLocalReverse(it); setLocalOrder(sortType.name) } else setReverse(it)
-                    },
-                )
+            } else if (!detail && !loading && library?.state != LibraryState.Failed) {
+                songControls()
             }
             LazyColumn(
                 state = if (finding) resultState else lazyListState,
                 overscrollEffect = null,
-                modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = listAlpha.value },
+                modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = listAlpha.value }.hazeSource(hazeState),
             ) {
                 item(key = "header", contentType = "header") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter)) {
@@ -321,6 +326,14 @@ fun LocalSongsScreen(
                     }
                 }
 
+                if (detail && !finding) {
+                    stickyHeader(key = "collection_controls") {
+                        val pinned by remember { derivedStateOf { lazyListState.firstVisibleItemIndex > 0 } }
+                        Box(if (pinned) Modifier.background(AppTheme.colorScheme.background) else Modifier) {
+                            songControls()
+                        }
+                    }
+                }
                 if (!loading && visibleSongs.isEmpty() && hiddenFolder != null && audioPermission.granted) {
                     item("focus_hidden") {
                         androidx.compose.material3.TextButton(onClick = {
@@ -397,6 +410,8 @@ fun LocalSongsScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            // Keep the final menus reachable when the list cannot scroll any farther.
+                            .padding(end = if (!finding && index >= displayed.size - 3) 72.dp else 0.dp)
                             .drawWithContent {
                                 drawContent()
                                 if (focusedId == song.id) drawRoundRect(highlightColor.copy(alpha = 0.28f * pulse.value), cornerRadius = CornerRadius(14.dp.toPx()))
@@ -430,6 +445,15 @@ fun LocalSongsScreen(
             modifier = Modifier.padding(top = 52.dp),
             itemCount = visibleSongs.size,
             sectionIndexMap = sectionIndexMap,
+        )
+        HideOnScrollFAB(
+            visible = !finding && visibleSongs.isNotEmpty(),
+            lazyListState = lazyListState,
+            icon = R.drawable.shuffle,
+            onClick = { shuffleSongs() },
+            hazeState = hazeState,
+            onFocusClick = { focusSong() },
+            focusEnabled = target != null || hiddenFolder != null,
         )
 
     }
