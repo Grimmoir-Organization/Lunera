@@ -8,7 +8,7 @@
 
 Your songs, folders, lyrics and playback controls in one place.
 
-<a href="https://github.com/Grimmoir-Organization/Lunera/releases/latest"><img src="https://img.shields.io/badge/Stable-2.1.10.2-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
+<a href="https://github.com/Grimmoir-Organization/Lunera/releases/latest"><img src="https://img.shields.io/badge/Stable-2.1.10.3-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL_v3.0-24292F?style=for-the-badge" alt="GPL v3.0"></a>
 
 A **Grimmoir Organization** project.
@@ -19,7 +19,7 @@ A **Grimmoir Organization** project.
 
 ## Install
 
-**[Download Lunera 2.1.10.2 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.1.10.2/Lunera-2.1.10.2.apk)** · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.1.10.2) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
+**[Download Lunera 2.1.10.3 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.1.10.3/Lunera-2.1.10.3.apk)** · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.1.10.3) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
 
 The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its package ID is `org.grimmoir.lunera`.
 
@@ -28,22 +28,23 @@ The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its packag
 - **Coming from 2.1.8** — The old Settings screen can say “Pre-release” even on the stable build. Install this update, then check for updates once while online to refresh the label.
 - **Moving from 1.8.3** — The 2026 signing certificate differs. Protect your data before removing an older app. An uninstall can erase playlists, history and settings. Keep separate copies of your music.
 
-**Already using 2.1.10.2?** The preview and stable APK are identical. Check for updates while online to refresh the release label. You can keep your installation and library.
+**Already on the corrected preview (build 20116)?** Check for updates online to refresh the stable label. The signed APK is identical.
 
-### What changed in 2.1.10.2
+**On the original 2.1.10.3 preview (20114) or withdrawn 2.1.10.4 (20115)?** Install the [stable APK](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.1.10.3/Lunera-2.1.10.3.apk) once over your current installation. The previous updater skips equal or lower display versions. Keep the app installed to preserve your data.
 
-- The update offer and What’s New dialog wait for the launch animation to finish and leave space on both sides.
-- After an in-app update, Lunera tries to reopen on an unlocked screen. If Android prevents reopening and update alerts are enabled, tap the silent notification to return.
-- See what changed in the installed version, even offline. Tap **OK** to return to your library. If Android keeps the app closed, the summary appears next time you open it.
-- Fresh installs skip the summary. You can revisit it in **Settings → Software Update → What's new**.
+### What changed in 2.1.10.3
+
+- Search stays accessible as you scroll and shows all matches, including duplicate titles. Tap a result to play it or close search to return to your place.
+- Focus and Shuffle float above the folding player. The last song and its menu remain accessible.
+- In **Folders in All Songs**, tap **Done** at the bottom to save changes without leaving the screen. All Songs refreshes without restarting.
 
 <details>
 <summary>Verify the stable APK</summary>
 
-Build **20113** · 89,566,063 bytes · [Tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.1.10.2)
+Build **20116** · 89,566,063 bytes · [Tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.1.10.3)
 
 ```text
-APK SHA-256       5a77bf760e35962417fdb1a40de67c82a3b87aa839c79f8bc9540d6f141a7411
+APK SHA-256       1b8d3f3eaf1c584d056d7adc6e66a359dccb846fc3ef984d177fc9848268f58b
 Signer SHA-256    54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640
 ```
 
@@ -202,11 +203,11 @@ For troubleshooting, record the package build, Android version, ABI, relevant pe
 
 Use [develop](https://github.com/Grimmoir-Organization/Lunera/tree/develop) for integrated development. The stable branch is `main`. Start short-lived feature and fix branches from develop. Use version tags for releases. The shared `preview/publish` branch holds the publication manifest. See the [release guide](docs/PUBLISHING.md) and [contributor guide](CONTRIBUTING.md).
 
-1. Set major, minor, patch, optional revision and a strictly increasing `VERSION_CODE` in [version.properties](version.properties). Version 2.1.10.2 uses 20113. Publish as a pre-release unless the maintainer explicitly approves stable promotion.
-2. Update [changelog.json](changelog.json). Keep the bundled description channel-neutral. Begin with `Lunera 2.1.10.2 ·` for this version and a changelog array of title and items groups. Move the previous summary into `core/changelog/changelogscreen.kt`. Gradle bundles the current file for offline reading.
+1. Set major, minor, patch, optional revision and a strictly increasing `VERSION_CODE` in [version.properties](version.properties). Version 2.1.10.3 uses 20116. Publish as a pre-release unless the maintainer explicitly approves stable promotion.
+2. Update [changelog.json](changelog.json). Keep the bundled description channel-neutral. Begin with `Lunera 2.1.10.3 ·` for this version and a changelog array of title and items groups. Move the previous summary into `core/changelog/changelogscreen.kt`. Gradle bundles the current file for offline reading.
 3. Use the original 2.x signing identity. Gradle reads `app/keystore/release.keystore` with `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` from environment variables or local properties. Without that file the release build is unsigned. Keep all signing material outside version control.
 4. Inspect the APK under `app/build/outputs/apk/universalFoss/release/`. Run `apksigner verify --verbose --print-certs`, compare the signer to the previous release, check alignment and install over a populated older build. Never distribute a debug or unsigned APK as an update.
-5. Tag the matching commit with a numeric tag such as `v2.1.10.2`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
+5. Tag the matching commit with a numeric tag such as `v2.1.10.3`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
 6. If a release fails, stop distribution and publish a corrected higher build. Android ordinarily rejects downgrades. Preserve user data before any uninstall.
 
 ## License and credits
