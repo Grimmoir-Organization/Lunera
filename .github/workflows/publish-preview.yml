@@ -44,4 +44,17 @@ jobs:
           unzip -p "$apk" assets/changelog.json | cmp - changelog.json
           jq -r '.changelog[] | "## " + .title, (.items[] | "- " + .), ""' changelog.json >notes.md
           echo "SHA-256 $digest" >>notes.md
-          gh release create "v$version" "$apk" changelog.json --prerelease --latest=false --target "$target" --title "Lunera $version Preview" --notes-file notes.md
+          test "$version" = 2.1.10.3
+          test "$code" = 20116
+          tag=v2.1.10.3
+          test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .prerelease)" = true
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = 1382b69e18a64f66ccd5aaa2e9da67ca292b9fc9
+          echo >>notes.md
+          echo 'Build 20116. If you installed either earlier preview (20114 or 20115), install this APK once over your existing app. The previous updater checks the display version only. No uninstall is needed.' >>notes.md
+          gh release upload "$tag" "$apk" changelog.json --clobber
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$target" -F force=true
+          gh release edit "$tag" --prerelease --latest=false --title "Lunera 2.1.10.3 Preview · Build 20116" --notes-file notes.md
+          gh api "repos/$GH_REPO/releases/tags/$tag" >published.json
+          jq -e --arg apk "$apk" --arg digest "sha256:$digest" '.prerelease and (.draft == false) and any(.assets[]; .name == $apk and .digest == $digest)' published.json
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v2.1.10.2
+          jq -r .html_url published.json
