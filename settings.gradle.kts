@@ -4,6 +4,8 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 
     repositories {
+        maven("https://maven-central.storage-download.googleapis.com/maven2")
+        google()
         exclusiveContent {
             forRepository { google() }
             filter {
@@ -11,11 +13,8 @@ dependencyResolutionManagement {
                 includeModule("androidx.compose.animation", "animation-graphics-android")
             }
         }
-        maven { setUrl("https://maven.aliyun.com/repository/google"); content { includeGroupByRegex("com\\.android.*"); includeGroupByRegex("androidx.*"); includeGroupByRegex("com\\.google\\.android.*"); includeGroupByRegex("com\\.google\\.testing\\.platform.*") } }
-        google { content { includeGroupByRegex("com\\.android.*"); includeGroupByRegex("androidx.*"); includeGroupByRegex("com\\.google\\.android.*"); includeGroupByRegex("com\\.google\\.testing\\.platform.*") } }
         mavenCentral()
         maven { setUrl("https://jitpack.io") }
-        maven { setUrl("https://maven.aliyun.com/repository/public") }
     }
 }
 
@@ -30,9 +29,8 @@ pluginManagement {
         }
     }
     repositories {
-        mavenCentral()
-        maven("https://maven.aliyun.com/repository/gradle-plugin")
-        maven("https://maven.aliyun.com/repository/google")
+        maven("https://maven-central.storage-download.googleapis.com/maven2")
+        google()
         mavenCentral()
         gradlePluginPortal()
     }

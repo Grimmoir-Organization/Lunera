@@ -29,13 +29,27 @@ plugins {
     alias(libs.plugins.protobufPlugin)
 }
 
+val identity = Properties().apply {
+    rootProject.file("config/app.properties").inputStream().use { load(it) }
+}
+val releaseRepository = identity.getProperty("RELEASE_REPOSITORY")
+require(releaseRepository.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")) &&
+    releaseRepository.substringAfter('/') !in setOf(".", "..")) { "Expected GitHub owner/repository" }
+
 android {
+    // Android implementation and tests share :app's resources, Hilt graph and internal APIs.
+    rootProject.file("config/android-sources.txt").readLines().forEach { area ->
+        val sources = rootProject.file("$area/android")
+        require(sources.resolve("main/kotlin").isDirectory) { "Missing sources for $area" }
+        sourceSets.getByName("main").kotlin.srcDir(sources.resolve("main/kotlin"))
+        sourceSets.getByName("test").kotlin.srcDir(sources.resolve("test/kotlin"))
+    }
     namespace = "org.grimmoir.lunera"
     compileSdk = 37
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "org.grimmoir.lunera"
+        applicationId = identity.getProperty("APPLICATION_ID")
         minSdk = 26
         targetSdk = 36
         versionCode = appVersionCode
@@ -46,12 +60,7 @@ android {
         vectorDrawables.useSupportLibrary = true
 
 
-        // LastFM API keys from local.properties or environment variables
-        val lastFmKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""
-        val lastFmSecret = localProperties.getProperty("LASTFM_SECRET") ?: System.getenv("LASTFM_SECRET") ?: ""
-
-        buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmKey\"")
-        buildConfigField("String", "LASTFM_SECRET", "\"$lastFmSecret\"")
+        buildConfigField("String", "RELEASE_REPOSITORY", "\"$releaseRepository\"")
 
         val isNightly = project.hasProperty("nightly") && project.property("nightly") == "true"
         buildConfigField("Boolean", "IS_NIGHTLY", isNightly.toString())
