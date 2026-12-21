@@ -1,4 +1,4 @@
-"""Upgrade a populated Lunera install and exercise the 2.2.0 preview on a disposable emulator."""
+"""Upgrade a populated Lunera install and exercise the 2.2.0.1 preview on a disposable emulator."""
 
 from pathlib import Path
 import re
@@ -89,7 +89,7 @@ def check_insights():
         snap("updates-end")
     tap("What.s new")
     snap("notes")
-    assert hits("Lunera 2.2.0") and hits("Listening Insights")
+    assert hits("Lunera 2.2.0.1") and hits("Android media controls")
     swipe()
     snap("notes-end")
     assert not hits("Previous versions")
@@ -126,7 +126,14 @@ def close_player(mode):
         print("Tapped notification Close player", mode)
     time.sleep(3)
     Path("evidence/" + mode + "-closed.png").write_bytes(adb("exec-out", "screencap", "-p"))
-    shell("cmd", "statusbar", "collapse")
+    # A stopped session alone is insufficient. Check for a cached play-only card too.
+    try:
+        snap(mode + "-dismissal")
+        visible = hits("^Track0[5-6]$|^Echo$|from Lunera")
+        print("System UI cards after X", mode, visible)
+        Path("evidence/" + mode + "-visible.txt").write_text(str(visible))
+    finally:
+        shell("cmd", "statusbar", "collapse")
     time.sleep(2)
     after = shell("dumpsys", "media_session")
     Path("evidence/" + mode + "-after.txt").write_text(after)
@@ -143,12 +150,20 @@ def run():
     populate()
     print(adb("install", "-r", "patch.apk"))
     info = shell("dumpsys", "package", PACKAGE)
-    assert "versionCode=20117" in info and "versionName=2.2.0" in info
+    assert "versionCode=20118" in info and "versionName=2.2.0.1" in info
     launch()
     snap("upgrade")
     tap("^OK$")
     snap("upgraded")
     assert hits("9 songs")
+    shell("cmd", "uimode", "night", "no")
+    time.sleep(3)
+    touch("tap", 642, 168)
+    snap("settings-light")
+    back()
+    shell("cmd", "uimode", "night", "yes")
+    time.sleep(3)
+    snap("songs")
     tap("^Track04$")
     time.sleep(4)
     tap("^Track05$")
@@ -176,3 +191,5 @@ if __name__ == "__main__":
     finally:
         Path("evidence/errors.txt").write_text(shell("logcat", "-d", "-b", "crash"))
     assert PACKAGE not in Path("evidence/errors.txt").read_text()
+    for mode in ("playing", "paused"):
+        assert Path(f"evidence/{mode}-visible.txt").read_text() == "[]", mode + " card still visible"

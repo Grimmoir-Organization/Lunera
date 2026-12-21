@@ -17,9 +17,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v2.1.10.3 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.1.10.3.apk'
-          mv Lunera-2.1.10.3.apk previous.apk
-          echo '1b8d3f3eaf1c584d056d7adc6e66a359dccb846fc3ef984d177fc9848268f58b  previous.apk' | sha256sum -c -
+          gh release download v2.2.0 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.apk'
+          mv Lunera-2.2.0.apk previous.apk
+          echo '748b884f74a867f6dae45383e0282759dd4c2a537b417f00cfeed13640241609  previous.apk' | sha256sum -c -
           if test -f check.json; then
             jq -er '.parts[]' check.json >parts
             while read -r part; do
@@ -31,6 +31,9 @@ jobs:
             "$tools" verify --print-certs patch.apk >cert.txt
             grep -F 'certificate SHA-256 digest: 54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640' cert.txt
             "$(dirname "$tools")/zipalign" -c 4 patch.apk
+            python3 make_patch.py previous.apk patch.apk test.lpatch
+            kotlinc ApkPatch.kt VerifyPatch.kt -include-runtime -d verify.jar
+            java -jar verify.jar previous.apk patch.apk test.lpatch
           fi
           sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
