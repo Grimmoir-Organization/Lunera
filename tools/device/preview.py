@@ -99,20 +99,17 @@ def close_player(mode):
         time.sleep(2)
     state = shell("dumpsys", "media_session")
     Path("evidence/" + mode + "-before.txt").write_text(state)
-    print("Android reports custom close", "LUNERA_CLOSE" in state)
-    shell("cmd", "statusbar", "expand-settings")
+    print("Android reports custom close", "Close player" in state)
+    shell("cmd", "statusbar", "expand-notifications")
     time.sleep(2)
     snap(mode + "-controls")
     if hits("^Close player$"):
         tap("^Close player$")
         print("Tapped Android Close player", mode)
     else:
-        # Some System UI versions present actions only on the first shade.
-        shell("cmd", "statusbar", "collapse")
-        time.sleep(1)
-        shell("cmd", "statusbar", "expand-notifications")
+        touch("swipe", 340, 96, 340, 1420, 600)
         time.sleep(2)
-        snap(mode + "-shade")
+        snap(mode + "-expanded")
         tap("^Close player$")
         print("Tapped notification Close player", mode)
     time.sleep(3)
@@ -121,7 +118,7 @@ def close_player(mode):
     time.sleep(2)
     after = shell("dumpsys", "media_session")
     Path("evidence/" + mode + "-after.txt").write_text(after)
-    assert "LUNERA_CLOSE" not in after
+    assert "Close player" not in after
     assert not re.search(r"\|org\.grimmoir\.lunera\|888\|", shell("cmd", "notification", "list"))
     snap(mode + "-library")
 
@@ -151,11 +148,11 @@ def run():
     launch()
     snap("reopen")
     assert hits("9 songs") and not hits("^OK$")
-    assert "LUNERA_CLOSE" not in shell("dumpsys", "media_session")
+    assert "Close player" not in shell("dumpsys", "media_session")
     tap("^Track07$")
     time.sleep(3)
     snap("replay")
-    assert "LUNERA_CLOSE" in shell("dumpsys", "media_session")
+    assert "Close player" in shell("dumpsys", "media_session")
 
 
 if __name__ == "__main__":
