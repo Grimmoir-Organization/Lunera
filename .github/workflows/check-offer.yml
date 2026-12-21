@@ -2,10 +2,9 @@ name: Test long notes and navigation during update
 on:
   push:
     branches: [preview/publish]
-    paths: [tools/qa/**, .github/workflows/check-offer.yml]
+    paths: [tools/qa/**]
 permissions:
   contents: read
-  actions: read
 jobs:
   offer:
     timeout-minutes: 48
@@ -14,12 +13,33 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 754ca0f099ed2209d774b552d8f62c4517656625
+          persist-credentials: false
+          path: candidate
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Create two debug builds with a local test offer
+        run: |
+          cd candidate
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -alias androiddebugkey -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 7 -dname CN=Emulator
+          python3 ../tools/qa/offer.py
+          bash gradlew :app:assembleUniversalFossDebug
+          cp app/build/outputs/apk/universalFoss/debug/*.apk ../previous.apk
+          sed -i 's/VERSION_REVISION=1/VERSION_REVISION=2/;s/VERSION_CODE=20118/VERSION_CODE=20119/' version.properties
+          bash gradlew :app:assembleUniversalFossDebug
+          cp app/build/outputs/apk/universalFoss/debug/*.apk ../candidate.apk
+          sudo chmod 666 /dev/kvm
+      - uses: actions/upload-artifact@v4
         with:
           name: emulator-only
-          github-token: ${{ github.token }}
-          run-id: 50771130935
-      - run: sudo chmod 666 /dev/kvm
+          path: "*.apk"
+          retention-days: 1
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 32
