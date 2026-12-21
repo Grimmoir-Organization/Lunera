@@ -24,7 +24,7 @@ jobs:
             jq -er '.parts[]' check.json >parts
             while read -r part; do
               [[ "$part" =~ ^[0-9a-f]{40}$ ]]
-              gh api "repos/$GITHUB_REPOSITORY/git/blobs/$part" -H 'Accept: application/vnd.github.raw+json' >>patch.apk < /dev/null
+              gh api "repos/$GITHUB_REPOSITORY/git/blobs/$part" --jq .content < /dev/null | base64 -d >>patch.apk
             done <parts
             echo "$(jq -er .sha256 check.json)  patch.apk" | sha256sum -c -
             tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
