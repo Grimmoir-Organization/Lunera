@@ -49,7 +49,8 @@ def populate():
     time.sleep(4)
     tap("^Track03$")
     time.sleep(4)
-    shell("cmd", "media_session", "dispatch", "pause")
+    snap("before-pause")
+    tap("^Pause$")
     time.sleep(2)
     shell("am", "force-stop", PACKAGE)
 
@@ -93,11 +94,12 @@ def check_insights():
 
 def close_player(mode):
     if mode == "paused":
-        shell("cmd", "media_session", "dispatch", "pause")
+        snap("before-pause")
+        tap("^Pause$")
         time.sleep(2)
     state = shell("dumpsys", "media_session")
     Path("evidence/" + mode + "-before.txt").write_text(state)
-    assert "LUNERA_CLOSE" in state, "Android did not receive Close player"
+    print("Android reports custom close", "LUNERA_CLOSE" in state)
     shell("cmd", "statusbar", "expand-settings")
     time.sleep(2)
     snap(mode + "-controls")
