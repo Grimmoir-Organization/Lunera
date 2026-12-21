@@ -14,6 +14,13 @@ def populate():
     shell("wm", "size", "720x1600")
     shell("wm", "density", "320")
     shell("cmd", "uimode", "night", "yes")
+    for _ in range(30):
+        if "ready" in shell("mkdir -p /sdcard/Music/Amber && touch /sdcard/Music/Amber/.probe && rm /sdcard/Music/Amber/.probe && echo ready || echo waiting"):
+            break
+        time.sleep(1)
+    else:
+        raise RuntimeError("Emulator media storage did not mount")
+    time.sleep(4)
     for i in range(9):
         folder = ["Amber", "Blue", "Coral"][i % 3]
         title = "Echo" if i < 3 else f"Track{i:02}"
