@@ -76,3 +76,9 @@ The [Android 12L walkthrough](https://github.com/Grimmoir-Organization/Lunera/ac
 ### 2.2.0.2 stable patch
 
 The [release build and unit tests](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50816136461) and [signed Android 12L upgrade](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50821727729) used build 20119. The 17,608,335-byte patch rebuilt the signed 89,565,951-byte APK from the official 2.2.0.1 base. The test compared every byte, then installed the reconstructed file over build 20118. All nine test songs remained. The walkthrough checked About, its release notes and update links, Listening Insights, card dismissal in both playback states, restart and replay.
+
+### 2.2.0.3 settings and History preview
+
+The [signed Android 12L walkthrough](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50842789455) reconstructed build 20120 from 20119, checked the APK bytes and upgraded a populated library. It exercised all five player designs during playback with 2400 × 2400 artwork, applied Vinyl and Apple Music v2, switched layouts, reopened the sheet, visited the glass and playback settings and checked the saved crossfade duration. History was checked in light and dark mode and filtered by title.
+
+No ANR or crash was logged during the walkthrough. The emulator still reported slow frames. Repeat with a custom wallpaper and multiple days of history on a physical phone, and capture an Android bug report if the preview stops responding.

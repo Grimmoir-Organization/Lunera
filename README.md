@@ -21,6 +21,16 @@ A **Grimmoir Organization** project.
 
 **[Download Lunera 2.2.0.2 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.2.0.2/Lunera-2.2.0.2.apk)** · Stable build 20119 · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0.2) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
 
+### 2.2.0.3 pre-release
+
+To try the [preview](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0.3) on the official 2.2.0.2 build, open **Settings → Software Update**, enable **Include pre-releases**, then choose **Check for updates → Update**. Keep your installed app and data. Build 20119 may show the full size even when it downloads the patch. Confirm build **20120** in **About Lunera** after installation. For a manual install, choose the signed APK from the release.
+
+- **Appearance** separates themes and glass effects from player styles. Tap a style or swipe the still preview, then tap **Use** to apply it. The full player retains its animation. **Liquid Glass** includes the advanced controls.
+- **Player & audio** groups playback controls by queue, sound and display. **Song transitions** illustrates how the current and next songs overlap.
+- **History** uses the app theme for dates and song rows. Search and Shuffle stay in the header above the list.
+
+### Stable installation
+
 **Testing the patch from 2.2.0.1?** Keep the official APK installed. Open **Settings → Software Update → Check for updates** and tap **Update**. You can leave the page during the download. Android may ask you to confirm installation. Afterward, check **Settings → About Lunera** for version **2.2.0.2** and build **20119**.
 
 The matching patch is about 17.6 MB, roughly 80% smaller than the 89.6 MB APK. The older update screen shows the full APK size even when it downloads the smaller file. Lunera reconstructs the signed APK on the device, checks its size, SHA-256, package, version and signer, and falls back to the full download if needed. Leave enough space for the complete APK. The `.lpatch` asset is only for the updater. For a manual install or an older version, use the APK.
