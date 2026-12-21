@@ -1,5 +1,7 @@
 # Contributing to Lunera
 
+See the [source map](docs/ARCHITECTURE.md), [build guide](docs/BUILDING.md) and [fork guide](docs/FORKING.md) before your first change.
+
 Start from `develop`. Use a focused `feature/` or `fix/` branch and open a pull request against develop. Keep `main` for reviewed stable releases. Reuse `preview/publish` for preview manifests.
 
 - Keep playback and library browsing offline. Network access belongs to the update path.

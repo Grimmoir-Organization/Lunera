@@ -83,23 +83,16 @@ If you scan Music, Albums and Podcasts and exclude Podcasts from All Songs, the 
 
 ## Architecture
 
-Start with [AndroidManifest.xml](app/src/main/AndroidManifest.xml), the [application package](app/src/main/kotlin/org/grimmoir/lunera) and [build variants](app/build.gradle.kts). Paths below are relative to the application package. Kotlin, Jetpack Compose, Navigation, Hilt, Room, Media3 and WorkManager provide the main runtime components.
+Use the [source map](docs/ARCHITECTURE.md) for direct links to each feature, its shared dependencies and where to add tests. The Android code under [core](core) and [feature](feature) belongs to the app source sets registered in [android-sources.txt](config/android-sources.txt). Existing Kotlin package names stay intact.
 
-| Responsibility | Entry points | What to follow |
-| --- | --- | --- |
-| Startup | `App.kt`, `WelcomeActivity.kt`, `MainActivity.kt` | Initialize local stores, schedule workers, handle onboarding and host Compose |
-| Navigation | `AppRootContent.kt`, `AppNavHost.kt`, `AppIntentRouter.kt`, `ui/screens/NavigationBuilder.kt` | Top-level tabs, player overlays, navigation routes, notification intents and the global update prompt |
-| Shared UI | `ui/component/`, `ui/ios/`, `ui/screens/settings/SettingsPage.kt`, `InsightLayout.kt` | Theme, shared controls, screen insets, fixed and scrolling headers |
-| Library | `utils/LocalAudioScanner.kt`, `utils/LocalFolderIndex.kt`, `ui/screens/library/LocalMusicViewModel.kt` | MediaStore discovery, folder membership and sorted observable lists |
-| Collections | `ui/screens/library/`, `ui/screens/playlist/` | List scope, artwork, collection order, search and focus positioning |
-| Playback | `playback/MusicService.kt`, `PlayerConnection.kt`, `MediaLibrarySessionCallback.kt` | Player ownership, UI controls, media sessions, queue and external commands |
-| Sound and lyrics | `playback/audio/`, `playback/CrossfadeController.kt`, `eq/`, `utils/LuneraLocalLyrics.kt` | Audio processing, transitions, profiles, local text and synchronized timestamps |
-| History and usage | `playback/LocalListenTracker.kt`, `ui/screens/HistoryScreen.kt`, `ui/screens/settings/UsagePage.kt` | Playback intervals, history events, foreground time and charts |
-| Persistence | `di/AppModule.kt`, `db/MusicDatabase.kt`, `db/daos/`, `db/entities/` | Database creation, migrations, queries and reactive updates |
-| Android surfaces | `widget/`, `utils/TrackArtworkProvider.kt`, `core/UpdateNotificationHelper.kt` | Widgets, artwork URIs and update alerts |
-| Maintenance | `ui/screens/settings/BackupPage.kt`, `core/updater/`, `core/changelog/` | Backup validation, update discovery, installation handoff and offline notes |
-
-The [Gradle settings](settings.gradle.kts) include `:app` and ten supporting modules. `:hig` supplies UI components. `:lyrics`, `:artwork` and `:canvas` contain media-related code. `:innertube`, `:integrations` and `:spine` remain build dependencies from the upstream project. Check the registered routes, manifest and selected variant before assuming an upstream component is exposed in Lunera.
+| Working on | Start here |
+| --- | --- |
+| Startup, navigation, resources | [app](app/src/main) |
+| All Songs, search, folder inclusion, playlists | [library](feature/library), [folders](feature/folders), [playlists](feature/playlists) |
+| Playback, audio, Now Playing, lyrics | [playback](core/playback), [audio](core/audio), [player](feature/player), [lyrics](feature/lyrics) |
+| Appearance and settings | [design system](core/designsystem), [settings](feature/settings) |
+| Saved data and backup | [database](core/database), [preferences](core/datastore), [backup](feature/backup) |
+| Update notifications and installation | [updates](feature/updates) |
 
 ### Where to make changes
 
@@ -162,11 +155,11 @@ GitHub Actions publishes previews. Stable releases are promoted separately after
 
 ## Build
 
+Clone the branch you want to build and run the commands from its root. See [Building](docs/BUILDING.md) for setup and [Forking](docs/FORKING.md) for application identity, branding and updates.
+
 Use a JDK 21 installation, Android SDK platforms 36 and 37.0 and Build Tools 36.0.0 and 37.0.0. The app targets API 36 with minimum API 26. Set `ANDROID_HOME` or configure `sdk.dir` in untracked `local.properties`. The wrapper pins Gradle 9.8.2. The first build requires network access to resolve plugins and dependencies.
 
 ```bash
-git clone --branch main https://github.com/Grimmoir-Organization/Lunera.git
-cd Lunera
 bash gradlew :app:assembleUniversalFossDebug
 adb install -r app/build/outputs/apk/universalFoss/debug/*.apk
 ```
@@ -182,29 +175,14 @@ bash gradlew :app:lintUniversalFossDebug
 bash gradlew :app:assembleUniversalFossRelease
 ```
 
-Run these on a device or emulator before promoting a preview.
-
-| Scenario | Expected result |
-| --- | --- |
-| Offline first launch, permission denied, then granted | Setup recovers and scans the chosen roots without a network login |
-| Exclude a folder, search and shuffle | Combined queue respects exclusions. Folder queue stays local. History includes both. |
-| Pause, resume, lock, change output, close playback | Media state stays synchronized. History does not double-count resume. |
-| Export and restore on a second library | Missing files are reported. Merge and Replace respect selected categories. |
-| Promote a preview without changing its version, check again and restart offline | Installed version changes to Stable release and retains its status after restart. |
-| Check only, tap Later, change preview preference | No installer opens. Snooze applies to the selected version. |
-| Update with permission granted or denied | One tap starts the flow. Granting permission continues. Denial leaves a retry. |
-| Cancel download or Android installation, rotate, leave and return | No unexpected repeat launch. Retry is explicit. |
-| Older APK, different certificate or mismatched version | Verification rejects the file before installation. |
-| Long notes, light and dark wallpaper, larger fonts | Release history expands below the fixed header without obscuring the controls. |
-
-For troubleshooting, record the package build, Android version, ABI, relevant permissions and steps. Inspect `adb shell dumpsys package org.grimmoir.lunera`, `adb shell dumpsys media_session` and filtered logcat. Redact local paths, song names and personal data before sharing logs in an [issue](https://github.com/Grimmoir-Organization/Lunera/issues/new).
+Use the [test plan](docs/TESTING.md) for device checks, APK comparisons and troubleshooting.
 
 ## Publishing
 
 Use [develop](https://github.com/Grimmoir-Organization/Lunera/tree/develop) for integrated development. The stable branch is `main`. Start short-lived feature and fix branches from develop. Use version tags for releases. The shared `preview/publish` branch holds the publication manifest. See the [release guide](docs/PUBLISHING.md) and [contributor guide](CONTRIBUTING.md).
 
 1. Set major, minor, patch, optional revision and a strictly increasing `VERSION_CODE` in [version.properties](version.properties). Version 2.1.10.3 uses 20116. Publish as a pre-release unless the maintainer explicitly approves stable promotion.
-2. Update [changelog.json](changelog.json). Keep the bundled description channel-neutral. Begin with `Lunera 2.1.10.3 ·` for this version and a changelog array of title and items groups. Move the previous summary into `core/changelog/changelogscreen.kt`. Gradle bundles the current file for offline reading.
+2. Update [changelog.json](changelog.json). Keep the bundled description channel-neutral. Begin with `Lunera 2.1.10.3 ·` for this version and a changelog array of title and items groups. Move the previous summary into [changelogscreen.kt](feature/updates/android/main/kotlin/org/grimmoir/lunera/core/changelog/changelogscreen.kt). Gradle bundles the current file for offline reading.
 3. Use the original 2.x signing identity. Gradle reads `app/keystore/release.keystore` with `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` from environment variables or local properties. Without that file the release build is unsigned. Keep all signing material outside version control.
 4. Inspect the APK under `app/build/outputs/apk/universalFoss/release/`. Run `apksigner verify --verbose --print-certs`, compare the signer to the previous release, check alignment and install over a populated older build. Never distribute a debug or unsigned APK as an update.
 5. Tag the matching commit with a numeric tag such as `v2.1.10.3`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.

@@ -1,0 +1,58 @@
+name: Compare Android builds
+on:
+  push:
+    branches: [refactor/project-layout]
+    paths: [.github/workflows/device.yml, tools/device/**]
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful Verify Android build run ID from the Actions URL
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-base
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run || '50655651084' }}
+          path: candidate
+      - name: Prepare disposable test builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.1.10.3 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.1.10.3.apk'
+          echo '1b8d3f3eaf1c584d056d7adc6e66a359dccb846fc3ef984d177fc9848268f58b  Lunera-2.1.10.3.apk' | sha256sum -c -
+          python3 tools/device/compare_payloads.py Lunera-2.1.10.3.apk candidate/app/build/outputs/apk/universalFoss/release/*.apk || { test "$?" = 2; echo "::warning::Review APK payload differences"; }
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs Lunera-2.1.10.3.apk
+          ks="$RUNNER_TEMP/emulator.jks"
+          keytool -genkeypair -keystore "$ks" -storepass emulator -keypass emulator -alias emulator -keyalg RSA -validity 2 -dname CN=Emulator
+          "$signer" sign --ks "$ks" --ks-pass pass:emulator --out previous.apk Lunera-2.1.10.3.apk
+          "$signer" sign --ks "$ks" --ks-pass pass:emulator --out patch.apk candidate/app/build/outputs/apk/universalFoss/release/*.apk
+          rm "$ks"
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: python3 -u tools/device/walkthrough.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walkthrough
+          path: evidence
+          retention-days: 2
