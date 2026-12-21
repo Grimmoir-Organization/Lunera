@@ -54,6 +54,7 @@ import kotlinx.coroutines.launch
 fun IosPageSheet(
     title: String,
     onDismiss: () -> Unit,
+    drawWallpaper: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = IosTheme.colors
@@ -79,7 +80,7 @@ fun IosPageSheet(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.4f * (1f - offset.value))),
         ) {
-            HomeImageBackground()
+            if (drawWallpaper) HomeImageBackground()
             val travel = with(LocalDensity.current) { maxHeight.toPx() }
             Column(
                 Modifier
@@ -87,7 +88,7 @@ fun IosPageSheet(
                     .fillMaxSize()
                     .graphicsLayer { translationY = offset.value * travel }
                     .clip(ContinuousRoundedRectangle(topStart = 38.dp, topEnd = 38.dp, bottomEnd = 0.dp, bottomStart = 0.dp))
-                    .background(if (hasCustomHomeBackground()) Color.Transparent else sheetColor),
+                    .background(if (drawWallpaper && hasCustomHomeBackground()) Color.Transparent else sheetColor),
             ) {
                 Box(
                     Modifier

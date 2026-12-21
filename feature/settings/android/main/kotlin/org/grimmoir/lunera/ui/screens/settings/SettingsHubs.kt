@@ -81,16 +81,19 @@ private fun route(r: String) = SettingsAction.Route(r)
 /** The settings tree: root categories, the pages they open, and every destination under them. */
 object SettingsHubs {
     val appearance = SettingsHub("appearance", "Appearance", R.drawable.palette, { systemPurple }, listOf(
-        SettingsLinkGroup("Theme & colors", listOf(
-            SettingsLink("Themes & colors", R.drawable.palette, { systemPurple }, route("settings/appearance/theme")),
-            SettingsLink("Liquid Glass", R.drawable.palette, { systemCyan }, route("settings/appearance/liquidglass")),
-            SettingsLink("Player design", R.drawable.play, { systemPink }, SettingsAction.PlayerDesign)
+        SettingsLinkGroup("App appearance", listOf(
+            SettingsLink("Themes & colors", R.drawable.palette, { systemPurple }, route("settings/appearance/theme"), "Mode, accent color and wallpaper"),
+            SettingsLink("Liquid Glass", R.drawable.palette, { systemCyan }, route("settings/appearance/liquidglass"), "Blur, tint and highlights")
+        )),
+        SettingsLinkGroup("Now playing", listOf(
+            SettingsLink("Player design", R.drawable.play, { systemPink }, SettingsAction.PlayerDesign, "Preview styles, artwork and controls"),
+            SettingsLink("More player options", R.drawable.tune, { systemIndigo }, route("settings/appearance/playertheme"), "Fine-tune the layout and seek bar")
         ))
     ))
     val player = SettingsHub("player", "Player & audio", R.drawable.play, { systemPink }, listOf(
         SettingsLinkGroup(null, listOf(
-            SettingsLink("Playback controls", R.drawable.sliders, { systemIndigo }, route("settings/player")),
-            SettingsLink("Song transitions", R.drawable.shuffle, { systemPurple }, route("settings/song_transitions"))
+            SettingsLink("Playback controls", R.drawable.sliders, { systemIndigo }, route("settings/player"), "Queue, volume, silence and screen behavior"),
+            SettingsLink("Song transitions", R.drawable.shuffle, { systemPurple }, route("settings/song_transitions"), "Crossfade and overlap duration")
         ))
     ))
     val playback = player
@@ -129,7 +132,7 @@ fun rememberSettingsActionHandler(navController: NavController): (SettingsAction
 fun SettingsSheetHost(navController: NavController) {
     val close = { SettingsSheets.open = null }
     when (SettingsSheets.open) {
-        SettingsAction.PlayerDesign -> IosPageSheet("Player design", close) {
+        SettingsAction.PlayerDesign -> IosPageSheet("Player design", close, drawWallpaper = false) {
             PlayerDesignSheetContent(onMoreOptions = {
                 close()
                 navController.navigate("settings/appearance/playertheme")

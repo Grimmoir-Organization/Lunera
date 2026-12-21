@@ -286,9 +286,10 @@ fun GlassEffectSettings(
     // Live sample of the dials below. Built from the in-screen values rather than
     // LocalGlassEffectConfig so it updates as the user drags, without waiting for
     // the app-wide config to round-trip through DataStore.
+    var blurDraft by remember(blurRadius) { mutableFloatStateOf(blurRadius.coerceIn(0f, 100f)) }
     val previewConfig = GlassEffectConfig(
         vibrancy = vibrancy,
-        blurRadius = blurRadius,
+        blurRadius = blurDraft,
         lensHeight = lensHeight,
         lensAmount = lensAmount,
         chromaticAberration = chromaticAberration,
@@ -309,16 +310,12 @@ fun GlassEffectSettings(
             .widthIn(max = 720.dp)
             .fillMaxSize()
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-            .padding(horizontal = 16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         GlassLivePreview(
             config = previewConfig,
-            // The settings Column insets everything by 16dp, which left the preview
-            // narrower than the bar it is previewing. Bleed most of that back out.
-            modifier = Modifier
-                .bleedHorizontally(10.dp)
-                .padding(top = 8.dp, bottom = 16.dp)
-                .animateContentSize(),
+            modifier = Modifier.padding(bottom = 16.dp),
         )
 
         Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
@@ -329,25 +326,21 @@ fun GlassEffectSettings(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "${blurRadius.roundToInt()}%",
+                    text = "${blurDraft.roundToInt()}%",
                     style = AppTheme.typography.bodyMedium,
                     color = AppTheme.colorScheme.secondary,
                 )
             }
             Slider(
-                value = blurRadius.coerceIn(0f, 100f),
-                onValueChange = onBlurRadiusChange,
+                value = blurDraft,
+                onValueChange = { blurDraft = it },
+                onValueChangeFinished = { onBlurRadiusChange(blurDraft) },
                 valueRange = 0f..100f,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
 
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-        ) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
         AnimatedVisibility(
             visible = advanced,
             enter = expandVertically(animationSpec = tween(240)) + fadeIn(animationSpec = tween(200)),
@@ -598,13 +591,13 @@ fun GlassEffectSettings(
         }
         }
         AnimatedVisibility(
-            visible = false,
+            visible = !advanced,
             enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
             exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(140)),
         ) {
             Column {
             IosSettingsGroup(
-                title = "More controls",
+                title = "Fine-tuning",
                 items = listOf(
                     IosSettingsItem(
                         icon = painterResource(R.drawable.tune),
@@ -1025,7 +1018,7 @@ fun GlassEffectSettings(
 
     TopAppBar(
             windowInsets = appTopBarWindowInsets(),
-        title = { Text(stringResource(R.string.liquid_glass_settings)) },
+        title = { Text(if (advanced) "Advanced glass settings" else "Liquid Glass") },
         navigationIcon = {
             AppIconButton(
                 onClick = navController::navigateUp,

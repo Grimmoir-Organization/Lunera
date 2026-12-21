@@ -747,9 +747,9 @@ suspend fun checkForUpdate(
                         val assetName = asset.getString("name")
                         if (assetName.endsWith(".apk") && assetName.contains("arm32") == (BuildConfig.ARCHITECTURE == "arm32")) {
                             val apkSizeInBytes = asset.getLong("size")
-                            apkSizeInMB = String.format("%.1f", apkSizeInBytes / (1024.0 * 1024.0))
                             apkDownloadUrl = asset.getString("browser_download_url")
-                            org.grimmoir.lunera.core.updater.downloadmanager.rememberPatch(context, assets, j, tagWithPrefix)
+                            val patchSize = org.grimmoir.lunera.core.updater.downloadmanager.rememberPatch(context, assets, j, tagWithPrefix)
+                            apkSizeInMB = String.format("%.1f", (patchSize ?: apkSizeInBytes) / 1_000_000.0)
                             break
                         }
                     }

@@ -172,12 +172,12 @@ fun PortraitThemeLayout(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Box(
             modifier = Modifier
-                .width(120.dp)
-                .height(240.dp),
+                .width(96.dp)
+                .height(192.dp),
             contentAlignment = Alignment.Center
         ) {
             ThemeMockupPortrait(
@@ -187,7 +187,7 @@ fun PortraitThemeLayout(
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         ThemeControls(
             darkMode = darkMode,
@@ -207,7 +207,7 @@ fun PortraitThemeLayout(
         HomeBackgroundControls()
 
 
-        Spacer(modifier = Modifier.height(120.dp))
+        Spacer(modifier = Modifier.height(32.dp))
     }
 }
 
@@ -305,7 +305,7 @@ fun ThemeControls(
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().bounceClick(onClick = { showAccentPicker = true }),
@@ -313,7 +313,7 @@ fun ThemeControls(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.theme_colors),
+                    text = "Accent color",
                     style = AppTheme.typography.titleMedium,
                     color = AppTheme.colorScheme.onSurface
                 )
@@ -383,7 +383,7 @@ fun ThemeControls(
                 onClick = onReset,
                 modifier = Modifier.align(Alignment.End),
             ) {
-                Text(stringResource(R.string.reset))
+                Text("Reset theme")
             }
         }
     }
@@ -400,7 +400,7 @@ fun ModeCircle(
 ) {
     val context = LocalContext.current
     val isSystemDark = isSystemInDarkTheme()
-    val isSelected = darkMode == targetMode && pureBlack == targetPureBlack
+    val isSelected = darkMode == targetMode
 
     val effectiveDark = when (targetMode) {
         DarkMode.AUTO -> isSystemDark
@@ -420,7 +420,7 @@ fun ModeCircle(
     }
 
     val fillColor = when {
-        targetPureBlack -> Color.Black
+        targetPureBlack && effectiveDark -> Color.Black
         effectiveDark -> modeColorScheme.surface
         else -> modeColorScheme.surface
     }
@@ -448,12 +448,12 @@ fun ModeCircle(
     val interactionSource = remember { MutableInteractionSource() }
 
     val contentDesc = when {
-        targetPureBlack -> stringResource(R.string.cd_pure_black_mode)
         targetMode == DarkMode.OFF -> stringResource(R.string.cd_light_mode)
         targetMode == DarkMode.ON -> stringResource(R.string.cd_dark_mode)
         else -> stringResource(R.string.cd_system_mode)
     }
 
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Box(
         modifier = Modifier
             .size(48.dp)
@@ -512,6 +512,12 @@ fun ModeCircle(
                 )
             }
         }
+    }
+    Text(when (targetMode) {
+        DarkMode.AUTO -> "System"
+        DarkMode.OFF -> "Light"
+        DarkMode.ON -> "Dark"
+    }, style = AppTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

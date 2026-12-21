@@ -4,26 +4,23 @@
  */
 
 package org.grimmoir.lunera.ui.screens.settings
-import androidx.navigation.NavController
-import org.grimmoir.lunera.ui.component.LocalMenuState
-import org.grimmoir.lunera.ui.component.MenuState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.datastore.preferences.core.edit
+import org.grimmoir.lunera.utils.dataStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import android.os.Build
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,16 +38,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -92,7 +84,6 @@ import org.grimmoir.lunera.ui.player.PlayerLookSpec
 import org.grimmoir.lunera.ui.player.PlayerPhonePreview
 import org.grimmoir.lunera.ui.player.PlayerSeekBarSample
 import org.grimmoir.lunera.ui.player.PreviewTrack
-import org.grimmoir.lunera.ui.player.rememberPreviewPosition
 import org.grimmoir.lunera.ui.theme.decodeGradientStops
 import org.grimmoir.lunera.utils.rememberEnumPreference
 import org.grimmoir.lunera.utils.rememberPreference
@@ -102,20 +93,16 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 
-/**
- * Player design, chosen by looking: a curved row of phones each running the real player
- * for the real song, and under it the options that belong to whichever design is in use.
- * Reads and writes the player's own preferences, so it stays live wherever it is shown.
- */
+/** Only one still preview is mounted. Browsing does not write playback preferences. */
 @Composable
 fun ColumnScope.PlayerDesignSheetContent(onMoreOptions: () -> Unit) {
-    val (artworkStyle, setArtworkStyle) = rememberEnumPreference(PlayerArtworkStyleKey, PlayerArtworkStyle.CARD)
+    val (artworkStyle) = rememberEnumPreference(PlayerArtworkStyleKey, PlayerArtworkStyle.CARD)
     val (background, setBackground) = rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.GRADIENT)
     val (sliderStyle, setSliderStyle) = rememberEnumPreference(SliderStyleKey, SliderStyle.DEFAULT)
     val (staticColor) = rememberPreference(PlayerStaticColorKey, 0xFF1A1A1A.toInt())
     val (gradientRaw) = rememberPreference(PlayerGradientStopsKey, "")
     val (gradientAngle) = rememberPreference(PlayerGradientAngleKey, 90f)
-    val (useV2, setUseV2) = rememberPreference(UseAppleMusicPlayerKey, true)
+    val (useV2) = rememberPreference(UseAppleMusicPlayerKey, true)
     val (look, setLook) = rememberEnumPreference(PlayerLookKey, PlayerLook.SQUARED)
     val (shadow, setShadow) = rememberPreference(ShowPlayerThumbnailShadowKey, false)
     val (showUpNext, setShowUpNext) = rememberPreference(ShowUpNextKey, false)
@@ -144,36 +131,35 @@ fun ColumnScope.PlayerDesignSheetContent(onMoreOptions: () -> Unit) {
         showVolumeBar = !hideVolumeBar,
     )
 
+    val store = LocalContext.current.dataStore
+    val scope = rememberCoroutineScope()
     fun apply(d: PlayerDesign) {
-        val leaveAppleBackground = background == PlayerBackgroundStyle.APPLE_MUSIC
-        when (d) {
-            PlayerDesign.CARD, PlayerDesign.VINYL, PlayerDesign.CLOVER -> {
-                setUseV2(false)
-                setArtworkStyle(
-                    when (d) {
-                        PlayerDesign.VINYL -> PlayerArtworkStyle.VINYL
-                        PlayerDesign.CLOVER -> PlayerArtworkStyle.CLOVER
-                        else -> PlayerArtworkStyle.CARD
-                    },
-                )
-                if (leaveAppleBackground) setBackground(PlayerBackgroundStyle.GRADIENT)
-            }
-            PlayerDesign.APPLE_MUSIC -> {
-                setUseV2(false)
-                setBackground(PlayerBackgroundStyle.APPLE_MUSIC)
-            }
-            PlayerDesign.APPLE_MUSIC_V2 -> {
-                setUseV2(true)
-                if (leaveAppleBackground) setBackground(PlayerBackgroundStyle.LIVE_MESH)
+        scope.launch {
+            // One edit prevents intermediate layouts from rebuilding the actual player.
+            store.edit { prefs ->
+                prefs[UseAppleMusicPlayerKey] = d == PlayerDesign.APPLE_MUSIC_V2
+                if (d == PlayerDesign.APPLE_MUSIC) {
+                    prefs[PlayerBackgroundStyleKey] = PlayerBackgroundStyle.APPLE_MUSIC.name
+                } else {
+                    if (prefs[PlayerBackgroundStyleKey] == PlayerBackgroundStyle.APPLE_MUSIC.name) {
+                        prefs[PlayerBackgroundStyleKey] = (if (d == PlayerDesign.APPLE_MUSIC_V2)
+                            PlayerBackgroundStyle.LIVE_MESH else PlayerBackgroundStyle.GRADIENT).name
+                    }
+                    if (d != PlayerDesign.APPLE_MUSIC_V2) {
+                        prefs[PlayerArtworkStyleKey] = when (d) {
+                            PlayerDesign.VINYL -> PlayerArtworkStyle.VINYL
+                            PlayerDesign.CLOVER -> PlayerArtworkStyle.CLOVER
+                            else -> PlayerArtworkStyle.CARD
+                        }.name
+                    }
+                }
             }
         }
     }
 
     val track = rememberPreviewTrack()
     val playerConnection = LocalPlayerConnection.current
-    val isPlaying by remember(playerConnection) { playerConnection?.isPlaying ?: MutableStateFlow(false) }
-        .collectAsStateWithLifecycle()
-    val position = rememberPreviewPosition({ playerConnection?.player?.currentPosition?.coerceAtLeast(0L) ?: 0L }, isPlaying)
+    var shown by remember(design) { mutableStateOf(design) }
     val upNext = remember(playerConnection, track?.id) {
         playerConnection?.player?.let { p ->
             val next = p.nextMediaItemIndex
@@ -188,53 +174,62 @@ fun ColumnScope.PlayerDesignSheetContent(onMoreOptions: () -> Unit) {
             .navigationBarsPadding()
             .padding(bottom = 24.dp),
     ) {
-        Text(
-            if (track != null) "Previewing “${track.title}”" else "Play a song to preview it with its artwork",
-            style = IosTheme.typography.footnote,
-            color = IosTheme.colors.secondaryLabel,
-            maxLines = 1,
-            modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-        )
-
-        DesignCarousel(
-            selected = design,
-            specFor = { specFor(it) },
-            track = track,
-            position = position,
-            isPlaying = isPlaying,
-            upNext = upNext,
-            onSelect = ::apply,
-        )
-
-        AnimatedContent(
-            targetState = design,
-            transitionSpec = {
-                (fadeIn(tween(220, delayMillis = 60)) + expandVertically(tween(260))) togetherWith
-                    (fadeOut(tween(120)) + shrinkVertically(tween(200)))
-            },
-            label = "designOptions",
-        ) { shown ->
-            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        OptionSection(null) {
+            Text(
+                track?.let { "Previewing “${it.title}”" } ?: "Choose a player style",
+                style = IosTheme.typography.footnote, color = IosTheme.colors.secondaryLabel,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(0.46f).pointerInput(shown) {
+                    var dx = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { dx = 0f },
+                        onDragEnd = {
+                            if (abs(dx) > 32.dp.toPx()) {
+                                val index = shown.ordinal + if (dx < 0) 1 else -1
+                                PlayerDesign.entries.getOrNull(index)?.let { shown = it }
+                            }
+                        },
+                        onHorizontalDrag = { change, amount -> change.consume(); dx += amount }
+                    )
+                }, contentAlignment = Alignment.Center) {
+                    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        PlayerPhonePreview(specFor(shown), track, { 0L }, false,
+                            width = maxWidth.coerceAtMost(140.dp), upNext = upNext)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(0.54f)) {
+                    PlayerDesign.entries.forEach { option ->
+                        DesignChoice(designName(option), shown == option, Modifier.fillMaxWidth()) { shown = option }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Divider()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("In use · " + designName(design), modifier = Modifier.weight(1f),
+                    style = IosTheme.typography.footnote, color = IosTheme.colors.secondaryLabel)
+                if (shown != design) {
+                    DesignChoice("Use " + designName(shown), false, Modifier.weight(1f)) { apply(shown) }
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        if (shown != design) {
+            OptionSection(null) { LinkRow("Return to " + designName(design)) { shown = design } }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (shown == PlayerDesign.APPLE_MUSIC_V2) {
                     OptionSection("Layout") {
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                        ) {
+                        Row(Modifier.fillMaxWidth().padding(6.dp)) {
                             PlayerLook.entries.forEach { option ->
-                                LayoutChoice(
-                                    label = if (option == PlayerLook.HERO) "Full bleed" else "Square artwork",
-                                    selected = look == option,
-                                    onClick = { setLook(option) },
-                                ) {
-                                    PlayerPhonePreview(
-                                        spec = specFor(shown, lookOverride = option),
-                                        track = track,
-                                        positionMs = position,
-                                        isPlaying = false,
-                                        width = 112.dp,
-                                    )
-                                }
+                                DesignChoice(if (option == PlayerLook.HERO) "Full bleed" else "Square artwork",
+                                    look == option, Modifier.weight(1f)) { setLook(option) }
                             }
                         }
                     }
@@ -246,7 +241,7 @@ fun ColumnScope.PlayerDesignSheetContent(onMoreOptions: () -> Unit) {
                         BackgroundPicker(
                             current = specFor(shown).background,
                             design = shown,
-                            artworkUrl = track?.artworkUrl,
+                            artworkUrl = null,
                             spec = specFor(shown),
                             onPick = setBackground,
                         )
@@ -273,7 +268,7 @@ fun ColumnScope.PlayerDesignSheetContent(onMoreOptions: () -> Unit) {
                             ) {
                                 PlayerSeekBarSample(
                                     style = style,
-                                    isPlaying = isPlaying,
+                                    isPlaying = false,
                                     modifier = Modifier
                                         .size(width = 132.dp, height = 64.dp)
                                         .background(Color(0xFF1C1C1E)),
@@ -305,121 +300,28 @@ private fun rememberPreviewTrack(): PreviewTrack? {
     val playerConnection = LocalPlayerConnection.current
     val playing by remember(playerConnection) { playerConnection?.mediaMetadata ?: MutableStateFlow(null) }
         .collectAsStateWithLifecycle()
-    val database = LocalDatabase.current.get()
-    val recent by remember(database) {
-        database.recentEvents(1).map { it.firstOrNull()?.song }
-    }.collectAsState(initial = null)
     playing?.let { m ->
         return PreviewTrack(m.id, m.title, m.artists.joinToString(", ") { it.name }, m.thumbnailUrl, m.duration * 1000L)
     }
+    val database = LocalDatabase.current.get()
+    val recent by remember(database) {
+        database.recentEvents(1).map { it.firstOrNull()?.song }
+    }.collectAsStateWithLifecycle(initialValue = null)
     return recent?.let { s ->
         PreviewTrack(s.id, s.song.title, s.artists.joinToString(", ") { it.name }, s.song.thumbnailUrl, s.song.duration * 1000L)
     }
 }
 
-/**
- * Phones along a gentle arc: the centred one full size, its neighbours smaller and lower.
- * A tap on a side phone brings it to the centre; a tap on the centre one puts it in use.
- */
 @Composable
-private fun DesignCarousel(
-    selected: PlayerDesign,
-    specFor: (PlayerDesign) -> PlayerLookSpec,
-    track: PreviewTrack?,
-    position: () -> Long,
-    isPlaying: Boolean,
-    upNext: String?,
-    onSelect: (PlayerDesign) -> Unit,
-) {
-    val designs = PlayerDesign.entries
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = selected.ordinal)
-    val scope = rememberCoroutineScope()
-    val centred by remember {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2f
-            info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2f - mid) }?.index ?: selected.ordinal
-        }
-    }
-    LaunchedEffect(selected) { listState.animateScrollToItem(selected.ordinal) }
-
-    val phoneWidth = 176.dp
-    // Bleeds past the sheet's 16dp content inset so side phones run off the edge instead of clipping at it.
-    BoxWithConstraints(
-        Modifier
-            .layout { measurable, constraints ->
-                val bleed = 32.dp.roundToPx()
-                val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + bleed, maxWidth = constraints.maxWidth + bleed))
-                layout(constraints.maxWidth, placeable.height) { placeable.place(-bleed / 2, 0) }
-            }
-            .padding(top = 8.dp),
-    ) {
-        val side = ((maxWidth - phoneWidth) / 2).coerceAtLeast(0.dp)
-        LazyRow(
-            state = listState,
-            contentPadding = PaddingValues(horizontal = side),
-            flingBehavior = rememberSnapFlingBehavior(listState),
-            verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().height(440.dp),
-        ) {
-            itemsIndexed(designs, key = { _, d -> d.name }) { index, d ->
-                val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-                val mid = (listState.layoutInfo.viewportStartOffset + listState.layoutInfo.viewportEndOffset) / 2f
-                val distance = info?.let { ((it.offset + it.size / 2f - mid) / it.size.coerceAtLeast(1)).coerceIn(-2f, 2f) } ?: 2f
-                val depth = abs(distance)
-                Box(
-                    Modifier
-                        .width(phoneWidth)
-                        .padding(top = 6.dp)
-                        .graphicsLayer {
-                            val scale = 1f - (depth * 0.16f).coerceAtMost(0.3f)
-                            scaleX = scale
-                            scaleY = scale
-                            // Arc: neighbours sit lower and lean outwards.
-                            translationY = depth * depth * 22.dp.toPx()
-                            rotationZ = distance * 5f
-                            alpha = 1f - (depth * 0.25f).coerceAtMost(0.5f)
-                        }
-                        .clickable(interactionSource = null, indication = null) {
-                            if (index == centred) onSelect(d) else scope.launch { listState.animateScrollToItem(index) }
-                        },
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    PlayerPhonePreview(
-                        spec = specFor(d),
-                        track = track,
-                        positionMs = position,
-                        // Only the centred phone runs its animations; the rest hold still.
-                        isPlaying = isPlaying && index == centred,
-                        upNext = upNext,
-                        width = phoneWidth - 12.dp,
-                    )
-                }
-            }
-        }
-    }
-
-    val shown = designs[centred.coerceIn(0, designs.lastIndex)]
-    val inUse = shown == selected
-    Row(
-        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 18.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(designName(shown), style = IosTheme.typography.headline, color = IosTheme.colors.label)
-        Spacer(Modifier.width(10.dp))
-        val pill by animateColorAsState(if (inUse) IosTheme.colors.systemGreen.copy(alpha = 0.18f) else IosTheme.tint, label = "usePill")
-        Text(
-            if (inUse) "In use" else "Use",
-            style = IosTheme.typography.subheadline,
-            fontWeight = FontWeight.SemiBold,
-            color = if (inUse) IosTheme.colors.systemGreen else Color.White,
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(pill)
-                .clickable(enabled = !inUse) { onSelect(shown) }
-                .padding(horizontal = 16.dp, vertical = 7.dp),
-        )
+private fun DesignChoice(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.clip(ContinuousRoundedRectangle(14.dp))
+        .background(if (active) IosTheme.tint.copy(alpha = 0.16f) else Color.Transparent)
+        .selectable(active, onClick = onClick)
+        .defaultMinSize(minHeight = 48.dp).padding(horizontal = 6.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center) {
+        Text(label, style = IosTheme.typography.subheadline,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+            color = IosTheme.colors.label)
     }
 }
 
@@ -442,30 +344,11 @@ private fun BackgroundPicker(
     ) {
         items(styles) { style ->
             PickTile(label = backgroundName(style), selected = current == style, onClick = { onPick(style) }) {
-                Box(Modifier.size(width = 76.dp, height = 136.dp)) {
-                    // The real background, animating, with the cover it is built from.
-                    PlayerBackdropPreview(style, artworkUrl, isPlaying = current == style, spec = spec, heroArtwork = false, modifier = Modifier.fillMaxSize())
+                Box(Modifier.size(width = 76.dp, height = 80.dp)) {
+                    PlayerBackdropPreview(style, artworkUrl, isPlaying = false, spec = spec, heroArtwork = false, modifier = Modifier.fillMaxSize())
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun LayoutChoice(label: String, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val ring by animateColorAsState(if (selected) IosTheme.tint else Color.Transparent, label = "layoutRing")
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable(interactionSource = null, indication = null, onClick = onClick),
-    ) {
-        Box(Modifier.border(2.5.dp, ring, ContinuousRoundedRectangle(18.dp)).padding(5.dp)) { content() }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            label,
-            style = IosTheme.typography.subheadline,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) IosTheme.tint else IosTheme.colors.label,
-        )
     }
 }
 

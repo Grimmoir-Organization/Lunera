@@ -145,7 +145,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private val PresetCardWidth = 148.dp
 
-private enum class PlayerDesignPreset { CARD, VINYL, APPLE_MUSIC, APPLE_MUSIC_V2 }
+private enum class PlayerDesignPreset { CARD, CLOVER, VINYL, APPLE_MUSIC, APPLE_MUSIC_V2 }
 
 
 /**
@@ -205,6 +205,7 @@ fun PlayerThemeScreen(
     val selectedDesign = when {
         v17Active -> PlayerDesignPreset.APPLE_MUSIC_V2
         background == PlayerBackgroundStyle.APPLE_MUSIC -> PlayerDesignPreset.APPLE_MUSIC
+        artworkStyle == PlayerArtworkStyle.CLOVER -> PlayerDesignPreset.CLOVER
         artworkStyle == PlayerArtworkStyle.VINYL -> PlayerDesignPreset.VINYL
         else -> PlayerDesignPreset.CARD
     }
@@ -215,21 +216,6 @@ fun PlayerThemeScreen(
         playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
     }.collectAsStateWithLifecycle()
     val artworkUrl = mediaMetadata?.thumbnailUrl
-    val isPlaying by remember(playerConnection) {
-        playerConnection?.isPlaying ?: MutableStateFlow(false)
-    }.collectAsStateWithLifecycle()
-    var previewPositionMillis by remember(playerConnection) {
-        mutableLongStateOf(playerConnection?.player?.currentPosition?.coerceAtLeast(0L) ?: 0L)
-    }
-    LaunchedEffect(playerConnection, isPlaying) {
-        if (playerConnection == null) return@LaunchedEffect
-        previewPositionMillis = playerConnection.player.currentPosition.coerceAtLeast(0L)
-        while (isPlaying) {
-            delay(500L)
-            previewPositionMillis = playerConnection.player.currentPosition.coerceAtLeast(0L)
-        }
-    }
-
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
         // Scroll first, then pad: the padding belongs to the content, so rows travel under the
@@ -239,10 +225,11 @@ fun PlayerThemeScreen(
             .verticalScroll(rememberScrollState())
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current),
     ) {
-        SectionTitle("Player design")
+        SectionTitle("Current design")
         SettingRow(
             title = when (selectedDesign) {
                 PlayerDesignPreset.CARD -> stringResource(R.string.player_theme_card)
+                PlayerDesignPreset.CLOVER -> stringResource(R.string.player_theme_clover)
                 PlayerDesignPreset.VINYL -> stringResource(R.string.player_theme_vinyl)
                 PlayerDesignPreset.APPLE_MUSIC -> "Apple Music"
                 PlayerDesignPreset.APPLE_MUSIC_V2 -> stringResource(R.string.apple_music_player_v17)
@@ -460,7 +447,7 @@ fun PlayerThemeScreen(
 
     TopAppBar(
             windowInsets = appTopBarWindowInsets(),
-        title = { Text(stringResource(R.string.player_theme)) },
+        title = { Text("More player options") },
         navigationIcon = {
             AppIconButton(
                 onClick = navController::navigateUp,
@@ -476,6 +463,7 @@ fun PlayerThemeScreen(
 @Composable
 private fun PlayerDesignPreset.displayName(): String = when (this) {
     PlayerDesignPreset.CARD -> stringResource(R.string.player_theme_card)
+    PlayerDesignPreset.CLOVER -> stringResource(R.string.player_theme_clover)
     PlayerDesignPreset.VINYL -> stringResource(R.string.player_theme_vinyl)
     PlayerDesignPreset.APPLE_MUSIC -> "Apple Music"
     PlayerDesignPreset.APPLE_MUSIC_V2 -> stringResource(R.string.apple_music_player_v17)

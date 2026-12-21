@@ -9,7 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Only a smaller companion asset in the same GitHub release can be selected. */
-internal fun rememberPatch(context: Context, assets: JSONArray, apkIndex: Int, tag: String) {
+internal fun rememberPatch(context: Context, assets: JSONArray, apkIndex: Int, tag: String): Long? {
     val apk = assets.getJSONObject(apkIndex)
     val size = apk.optLong("size")
     val digest = apk.optString("digest").removePrefix("sha256:")
@@ -19,11 +19,15 @@ internal fun rememberPatch(context: Context, assets: JSONArray, apkIndex: Int, t
         .firstOrNull { it.optString("name") == name && it.optLong("size") in 1L until size }
     val prefs = context.getSharedPreferences("update_patch", 0)
     val editor = prefs.edit().clear()
-    if (patch != null && digest.matches(Regex("[a-f0-9]{64}"))) {
-        editor.putString("apk", url).putString("patch", patch.optString("browser_download_url"))
+    val expected = url.substringBeforeLast('/') + "/" + name
+    val compatible = patch?.takeIf { it.optString("browser_download_url") == expected &&
+        digest.matches(Regex("[a-f0-9]{64}")) }
+    if (compatible != null) {
+        editor.putString("apk", url).putString("patch", expected)
             .putString("digest", digest).putLong("size", size)
     }
     editor.apply()
+    return compatible?.optLong("size")
 }
 
 internal fun tryPatch(context: Context, url: String, version: String, file: File,

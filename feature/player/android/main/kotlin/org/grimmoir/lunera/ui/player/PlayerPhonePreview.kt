@@ -4,20 +4,9 @@
  */
 
 package org.grimmoir.lunera.ui.player
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,25 +30,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
@@ -86,7 +68,6 @@ import org.grimmoir.lunera.constants.PlayerBackgroundStyle
 import org.grimmoir.lunera.constants.PlayerHorizontalPadding
 import org.grimmoir.lunera.constants.PlayerLook
 import org.grimmoir.lunera.constants.SliderStyle
-import org.grimmoir.lunera.ui.component.BlurredBackdropImage
 import org.grimmoir.lunera.ui.component.ScrollingWaveformSeekBar
 import org.grimmoir.lunera.ui.component.WavySlider
 import org.grimmoir.lunera.ui.component.PlayerSliderTrack
@@ -95,9 +76,7 @@ import org.grimmoir.lunera.ui.ios.compat.AppTheme
 import org.grimmoir.lunera.ui.theme.PlayerColorExtractor
 import org.grimmoir.lunera.ui.theme.PlayerSliderColors
 import org.grimmoir.lunera.ui.theme.tiltedGradient
-import org.grimmoir.lunera.ui.utils.resize
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -131,13 +110,7 @@ data class PlayerLookSpec(
 private val ScreenWidth = 390.dp
 private val ScreenHeight = 844.dp
 
-/**
- * A phone showing the player exactly as [spec] would draw it, at real size, scaled to [width].
- *
- * Built from the player's own parts — [BlurredBackdropImage], [NowPlayingBackground],
- * [MeshGradientBackground], the cover styles and the seek bars — so a background or seek
- * bar seen here is the one the player draws, not a picture of it.
- */
+/** Settings-only still preview. Full-size effects belong to the playback screen. */
 @Composable
 fun PlayerPhonePreview(
     spec: PlayerLookSpec,
@@ -228,7 +201,7 @@ private fun PlayerScreen(
             .background(if (background == PlayerBackgroundStyle.DEFAULT && !v2) AppTheme.colorScheme.surface else Color.Black),
     ) {
         if (v2OwnBackground) {
-            NowPlayingBackground(track?.artworkUrl, hero = hero, modifier = Modifier.fillMaxSize())
+            PlayerBackdropPreview(PlayerBackgroundStyle.GRADIENT, track?.artworkUrl, false, spec, Modifier.fillMaxSize())
         } else {
             PlayerBackdropPreview(background, track?.artworkUrl, isPlaying, spec, heroArtwork = !v2, modifier = Modifier.fillMaxSize())
         }
@@ -330,7 +303,7 @@ private fun Artwork(spec: PlayerLookSpec, track: PreviewTrack?, isPlaying: Boole
 private fun ArtworkImage(url: String?, modifier: Modifier) {
     if (url != null) {
         AsyncImage(
-            model = url.resize(600, 600),
+            model = ImageRequest.Builder(LocalContext.current).data(url).size(384, 384).build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = modifier,
@@ -554,52 +527,34 @@ fun PlayerBackdropPreview(
     modifier: Modifier = Modifier,
     heroArtwork: Boolean = true,
 ) {
-    Box(modifier) {
-        when (style) {
-            PlayerBackgroundStyle.DEFAULT -> Box(Modifier.fillMaxSize().background(AppTheme.colorScheme.surface))
-            PlayerBackgroundStyle.BLUR -> if (artworkUrl != null) {
-                BlurredBackdropImage(model = artworkUrl, screenBlurRadiusDp = 150f, modifier = Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
-            }
-            PlayerBackgroundStyle.GRADIENT -> {
-                val colors by rememberArtworkColors(artworkUrl, glow = false)
-                val stops = if (colors.size >= 3) arrayOf(0f to colors[0], 0.5f to colors[1], 1f to colors[2])
-                else if (colors.isNotEmpty()) arrayOf(0f to colors[0], 0.6f to colors[0].copy(alpha = 0.7f), 1f to Color.Black)
-                else arrayOf(0f to Color(0xFF2C2C2E), 1f to Color.Black)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(colorStops = stops)).background(Color.Black.copy(alpha = 0.2f)))
-            }
-            PlayerBackgroundStyle.GLOW_ANIMATED -> {
-                val colors by rememberArtworkColors(artworkUrl, glow = true)
-                GlowBackground(colors, isPlaying)
-            }
-            PlayerBackgroundStyle.APPLE_MUSIC -> if (artworkUrl != null) {
-                NowPlayingBackground(artworkUrl, hero = true, modifier = Modifier.fillMaxSize())
-                if (heroArtwork) HeroArtwork(artworkUrl)
-            }
-            PlayerBackgroundStyle.LIVE_MESH -> if (artworkUrl != null) LiveMeshBackground(artworkUrl, isPlaying)
-            PlayerBackgroundStyle.FLUID_MESH -> MeshGradientBackground(
-                palette = rememberArtworkMeshPalette(artworkUrl),
-                trackKey = artworkUrl,
-                modifier = Modifier.fillMaxSize(),
-            )
-            PlayerBackgroundStyle.STATIC -> Box(Modifier.fillMaxSize().background(spec?.staticColor ?: Color(0xFF1A1A1A)))
-            PlayerBackgroundStyle.CUSTOM_GRADIENT -> Box(
-                Modifier.fillMaxSize().tiltedGradient(spec?.gradientStops ?: listOf(Color(0xFF3A1C71), Color(0xFFD76D77)), spec?.gradientAngle ?: 90f),
-            )
-            // Glass is the app showing through a frosted film; the frosted cover stands in for the app.
-            PlayerBackgroundStyle.GLASS -> if (artworkUrl != null) {
-                BlurredBackdropImage(model = artworkUrl, screenBlurRadiusDp = 60f, modifier = Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.06f)))
-            }
-        }
+    val base = AppTheme.colorScheme.surface
+    val accent = AppTheme.colorScheme.primary
+    val colors by rememberArtworkColors(artworkUrl)
+    val a = colors.firstOrNull() ?: accent
+    val b = colors.lastOrNull() ?: Color(0xFF403452)
+    val shadow = Color(0xFF111118)
+    val background = when (style) {
+        PlayerBackgroundStyle.DEFAULT -> Modifier.background(base)
+        PlayerBackgroundStyle.STATIC -> Modifier.background(spec?.staticColor ?: shadow)
+        PlayerBackgroundStyle.CUSTOM_GRADIENT -> Modifier.tiltedGradient(
+            spec?.gradientStops ?: listOf(accent, shadow), spec?.gradientAngle ?: 90f)
+        PlayerBackgroundStyle.GLOW_ANIMATED -> Modifier.background(Brush.radialGradient(listOf(a, shadow)))
+        PlayerBackgroundStyle.FLUID_MESH -> Modifier.background(Brush.linearGradient(listOf(a, b, accent, shadow)))
+        PlayerBackgroundStyle.LIVE_MESH -> Modifier.background(Brush.linearGradient(listOf(b, a, shadow)))
+        PlayerBackgroundStyle.GLASS -> Modifier.background(Brush.verticalGradient(listOf(Color.LightGray, b, shadow)))
+        PlayerBackgroundStyle.BLUR -> Modifier.background(Brush.radialGradient(listOf(b, a, shadow)))
+        else -> Modifier.background(Brush.verticalGradient(listOf(a, b, shadow)))
+    }
+    Box(modifier.then(background)) {
+        if (style == PlayerBackgroundStyle.APPLE_MUSIC && heroArtwork) HeroArtwork(artworkUrl)
     }
 }
 
-/** The palette Player.kt extracts for GRADIENT ([glow] = false) and GLOW_ANIMATED ([glow] = true). */
+/** Extract a bounded palette off the UI thread for the selected cover. */
 @Composable
-private fun rememberArtworkColors(url: String?, glow: Boolean): State<List<Color>> {
+private fun rememberArtworkColors(url: String?): State<List<Color>> {
     val context = LocalContext.current
-    return produceState(emptyList(), url, glow) {
+    return produceState(emptyList(), url) {
         if (url == null) return@produceState
         value = withContext(Dispatchers.IO) {
             val request = ImageRequest.Builder(context).data(url).size(200, 200).allowHardware(false).build()
@@ -607,92 +562,7 @@ private fun rememberArtworkColors(url: String?, glow: Boolean): State<List<Color
                 ?: return@withContext emptyList()
             val palette = Palette.from(bitmap).maximumColorCount(8).resizeBitmapArea(100 * 100).generate()
             val fallback = PlayerColorExtractor.NeutralFallbackColor.toArgb()
-            if (glow) listOf(
-                Color(palette.getVibrantColor(fallback)),
-                Color(palette.getLightVibrantColor(fallback)),
-                Color(palette.getDarkVibrantColor(fallback)),
-                Color(palette.getMutedColor(fallback)),
-                Color(palette.getLightMutedColor(fallback)),
-                Color(palette.getDarkMutedColor(fallback)),
-            ).distinct()
-            else PlayerColorExtractor.extractGradientColors(palette = palette, fallbackColor = fallback)
+            PlayerColorExtractor.extractGradientColors(palette = palette, fallbackColor = fallback)
         }
     }
-}
-
-@Composable
-private fun GlowBackground(colors: List<Color>, isPlaying: Boolean) {
-    val progress = if (isPlaying) rememberInfiniteTransition(label = "glowPreview").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(20000, easing = LinearEasing), RepeatMode.Restart), label = "glowProgress",
-    ) else remember { mutableFloatStateOf(0f) }
-    Box(
-        Modifier.fillMaxSize().drawBehind {
-            drawRect(Color(0xFF050505))
-            if (colors.isEmpty()) return@drawBehind
-            val p = progress.value
-            fun colorAt(i: Int): Color {
-                val idx = i + p * colors.size
-                val a = kotlin.math.floor(idx).toInt() % colors.size
-                return androidx.compose.ui.graphics.lerp(colors[a], colors[(a + 1) % colors.size], idx - kotlin.math.floor(idx))
-            }
-            fun osc(min: Float, max: Float, phase: Float): Float =
-                min + (max - min) * ((kotlin.math.sin(2f * Math.PI.toFloat() * (p + phase)) + 1f) / 2f)
-            // Same six blobs, phases and strengths as the player's GLOW_ANIMATED.
-            val blobs = listOf(
-                floatArrayOf(osc(0f, 1f, 0f), osc(0f, .5f, .07f), osc(.8f, 1.6f, .12f), .85f),
-                floatArrayOf(osc(1f, 0f, .2f), osc(.5f, 1f, .25f), osc(.7f, 1.5f, .18f), .8f),
-                floatArrayOf(osc(.2f, .8f, .33f), osc(.8f, .2f, .36f), osc(.6f, 1.4f, .29f), .75f),
-                floatArrayOf(osc(.3f, .7f, .44f), osc(.2f, .8f, .41f), osc(.9f, 1.7f, .47f), .7f),
-                floatArrayOf(osc(.4f, .6f, .55f), osc(0f, 1f, .51f), osc(.7f, 1.5f, .58f), .65f),
-                floatArrayOf(osc(0f, 1f, .66f), osc(.5f, .7f, .62f), osc(.8f, 1.8f, .69f), .6f),
-            )
-            blobs.forEachIndexed { i, (x, y, r, a) ->
-                val c = colorAt(i)
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(c.copy(alpha = a), c.copy(alpha = a * 0.6f), Color.Transparent),
-                        center = Offset(size.width * x, size.height * y),
-                        radius = size.width * r,
-                    ),
-                )
-            }
-        },
-    )
-}
-
-@Composable
-private fun LiveMeshBackground(url: String, isPlaying: Boolean) {
-    val zero = remember { mutableFloatStateOf(0f) }
-    val transition = rememberInfiniteTransition(label = "liveMeshPreview")
-    fun spin(ms: Int) = infiniteRepeatable<Float>(tween(ms, easing = LinearEasing), RepeatMode.Restart)
-    val anchor = if (isPlaying) transition.animateFloat(0f, -360f, spin(80000), label = "anchor") else zero
-    val fast = if (isPlaying) transition.animateFloat(0f, 360f, spin(40000), label = "fast") else zero
-    val slow = if (isPlaying) transition.animateFloat(0f, 360f, spin(60000), label = "slow") else zero
-    val filter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.8f) }) }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer { scaleX = 1.7f; scaleY = 1.7f }
-            .blur(32.dp),
-    ) {
-        BlurredBackdropImage(url, 100f, Modifier.fillMaxSize().graphicsLayer { rotationZ = anchor.value }, decodeSize = 160, colorFilter = filter)
-        BlurredBackdropImage(url, 120f, Modifier.fillMaxSize().graphicsLayer { rotationZ = fast.value; alpha = 0.6f }, decodeSize = 160, alignment = Alignment.TopStart, colorFilter = filter)
-        BlurredBackdropImage(url, 120f, Modifier.fillMaxSize().graphicsLayer { rotationZ = slow.value; alpha = 0.5f }, decodeSize = 160, alignment = Alignment.BottomEnd, colorFilter = filter)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.2f)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.25f)))))
-    }
-}
-
-/** The playhead, ticking while playing so the preview's seek bar and clock move with the song. */
-@Composable
-fun rememberPreviewPosition(read: () -> Long, isPlaying: Boolean): () -> Long {
-    var position by remember { mutableLongStateOf(read()) }
-    LaunchedEffect(isPlaying) {
-        position = read()
-        while (isPlaying) {
-            delay(250)
-            position = read()
-        }
-    }
-    return { position }
 }
