@@ -1,4 +1,4 @@
-"""Upgrade a populated Lunera install and exercise the 2.2.0.2 preview on a disposable emulator."""
+"""Upgrade a populated Lunera install and exercise the 2.2.0.2 release candidate on a disposable emulator."""
 
 from pathlib import Path
 import re
@@ -160,7 +160,7 @@ def run():
     time.sleep(3)
     touch("tap", 642, 168)
     snap("settings-light")
-    if not hits("^About Lunera$"):
+    if not hits("^About Lunera$") or hits("^About Lunera$")[0][2] > 1430:
         swipe()
         snap("more-settings")
     tap("^About Lunera$")
