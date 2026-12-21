@@ -27,7 +27,8 @@ def run():
     snap("updates")
     tap("^Include pre-releases$")
     snap("previews-enabled")
-    tap("^Check for updates$")
+    if not hits("^Update$"):
+        tap("^Check for updates$")
     time.sleep(6)
     snap("offer")
     for i in range(3):
