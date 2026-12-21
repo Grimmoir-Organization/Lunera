@@ -8,7 +8,7 @@
 
 Your songs, folders, lyrics and playback controls in one place.
 
-<a href="https://github.com/Grimmoir-Organization/Lunera/releases/latest"><img src="https://img.shields.io/badge/Stable-2.1.10.3-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
+<a href="https://github.com/Grimmoir-Organization/Lunera/releases/latest"><img src="https://img.shields.io/badge/Stable-2.2.0.2-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL_v3.0-24292F?style=for-the-badge" alt="GPL v3.0"></a>
 
 A **Grimmoir Organization** project.
@@ -19,15 +19,11 @@ A **Grimmoir Organization** project.
 
 ## Install
 
-**[Lunera 2.2.0 pre-release](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0)** · build 20117. The source on `main` includes this preview. Stable users stay on 2.1.10.3 unless they enable **Include pre-releases** or install the preview manually.
+**[Download Lunera 2.2.0.2 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.2.0.2/Lunera-2.2.0.2.apk)** · Stable build 20119 · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0.2) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
 
-Preview SHA-256 `748b884f74a867f6dae45383e0282759dd4c2a537b417f00cfeed13640241609`
+**Testing the patch from 2.2.0.1?** Keep the official APK installed. Open **Settings → Software Update → Check for updates** and tap **Update**. You can leave the page during the download. Android may ask you to confirm installation. Afterward, check **Settings → About Lunera** for version **2.2.0.2** and build **20119**.
 
-- Open **Settings → Listening Insights** for a listening streak, playback and foreground time, an interactive weekday heatmap and rankings by song, folder or artist. Tap the share button to send the totals without track names.
-- X in Android media controls ends the playback session. Select a song to start a new session.
-- **Software Update → What's new** contains the installed version’s detailed offline notes.
-
-**[Download Lunera 2.1.10.3 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.1.10.3/Lunera-2.1.10.3.apk)** · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.1.10.3) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
+The matching patch is about 17.6 MB, roughly 80% smaller than the 89.6 MB APK. The older update screen shows the full APK size even when it downloads the smaller file. Lunera reconstructs the signed APK on the device, checks its size, SHA-256, package, version and signer, and falls back to the full download if needed. Leave enough space for the complete APK. The `.lpatch` asset is only for the updater. For a manual install or an older version, use the APK.
 
 The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its package ID is `org.grimmoir.lunera`.
 
@@ -36,23 +32,20 @@ The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its packag
 - **Coming from 2.1.8** — The old Settings screen can say “Pre-release” even on the stable build. Install this update, then check for updates once while online to refresh the label.
 - **Moving from 1.8.3** — The 2026 signing certificate differs. Protect your data before removing an older app. An uninstall can erase playlists, history and settings. Keep separate copies of your music.
 
-**Already on the corrected preview (build 20116)?** Check for updates online to refresh the stable label. The signed APK is identical.
+### What changed since 2.1.10.3
 
-**On the original 2.1.10.3 preview (20114) or withdrawn 2.1.10.4 (20115)?** Install the [stable APK](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.1.10.3/Lunera-2.1.10.3.apk) once over your current installation. The previous updater skips equal or lower display versions. Keep the app installed to preserve your data.
-
-### What changed in 2.1.10.3
-
-- Search stays accessible as you scroll and shows all matches, including duplicate titles. Tap a result to play it or close search to return to your place.
-- Focus and Shuffle float above the folding player. The last song and its menu remain accessible.
-- In **Folders in All Songs**, tap **Done** at the bottom to save changes without leaving the screen. All Songs refreshes without restarting.
+- **About Lunera** shows build details and the release channel after an online check. Open the current release notes, update settings, project, issue tracker and license from the same page.
+- **Listening Insights** adds playback time, streaks, a weekday and time-of-day chart, and rankings by song, folder or artist.
+- **Android media controls** keep the card on pause and dismiss it on X. Choose a song to start playback again.
+- **Software Update** supports scrolling through long notes and continuing an update after navigating back. The launcher artwork and the bottom edge of Settings have also been corrected.
 
 <details>
 <summary>Verify the stable APK</summary>
 
-Build **20116** · 89,566,063 bytes · [Tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.1.10.3)
+Build **20119** · 89,565,951 bytes · [Tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.2.0.2)
 
 ```text
-APK SHA-256       1b8d3f3eaf1c584d056d7adc6e66a359dccb846fc3ef984d177fc9848268f58b
+APK SHA-256       566efa519894de8046e55a075101c8d263d13a3c23a6137c91d5b67871a44d94
 Signer SHA-256    54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640
 ```
 
@@ -153,8 +146,8 @@ The key routes are `settings/update` for preferences, `update` for available-rel
 2. `LuneraUpdater.kt` reads the [release feed](https://api.github.com/repos/Grimmoir-Organization/Lunera/releases), caches the ETag and response, checks versions and preview preferences, and selects a compatible APK. The release body is a fallback for unavailable notes. Before selecting offers, `InstalledChannel.kt` looks up the installed version in the same feed. `InstalledRelease.kt` matches exact tags and keys the cache by version. Drafts, missing entries and incomplete status fields leave the previous result intact.
 3. The popup and notification identify stable or pre-release status. **Later** snoozes the same version for 24 hours. Manual checks remain available. Opening details alone does not authorize installation.
 4. **Update** requests a specific version. The notification action goes through a private activity. A refreshed offer must match the requested version. A unique WorkManager download writes a partial file under the app's external Downloads directory in `lunera_updates`.
-5. `UpdateDownloadWorker.kt` checks the GitHub release URL, package ID, increasing build code, version name and signing certificate. A successful download gets a job-specific filename. The foreground screen rechecks the APK before writing it to a full-install session. The background completion notification uses a FileProvider URI for a user-initiated install.
-6. `InstallPolicy.kt` requires a matching job, release and resumed screen. When source permission is missing, Lunera opens Android settings and resumes after permission is granted. Starting in 2.1.8, `SessionInstaller.kt` requests an unattended self-update on Android 12+ where eligible. Android decides whether confirmation is needed. A private receiver passes any confirmation intent back to the resumed update screen. The app consumes the request after committing the session. A canceled installation can be retried explicitly. Background completion leaves a notification for the user.
+5. `UpdateDownloadWorker.kt` checks the GitHub release URL, package ID, increasing build code, version name and signing certificate. A successful download gets a job-specific filename. A matching patch also requires the exact source APK and a reconstructed file matching the published size and SHA-256. Missing or incompatible patches fall back to the full APK. The activity rechecks the APK before writing it to a full-install session. The background completion notification uses a FileProvider URI for a user-initiated install.
+6. `InstallPolicy.kt` requires a matching job, release and resumed screen. When source permission is missing, Lunera opens Android settings and resumes after permission is granted. Starting in 2.1.8, `SessionInstaller.kt` requests an unattended self-update on Android 12+ where eligible. Android decides whether confirmation is needed. A private receiver passes any confirmation intent back to the resumed activity. The app consumes the request after committing the session. A canceled installation can be retried explicitly. Background completion leaves a notification for the user.
 7. `UpdateCompleted.kt` handles both the installer success callback and `MY_PACKAGE_REPLACED`. It attempts to return once after a recent self-update on an unlocked, interactive device. If the activity has not resumed after three seconds and update alerts are allowed, a silent notification opens the app. Resuming clears that notification. Both dialogs share `UpdateDialogFrame` and wait for the intro to finish and navigation to be ready. `InstalledNotesDialog` shows the bundled changelog once per upgrade. OK records the build in private preferences.
 
 See the [Android update review](docs/ANDROID_UPDATES.md) for the distinction between installer consent and Play Protect, and examples from 50 repositories.
@@ -189,11 +182,11 @@ Use the [test plan](docs/TESTING.md) for device checks, APK comparisons and trou
 
 Use [develop](https://github.com/Grimmoir-Organization/Lunera/tree/develop) for integrated development. `main` holds the reviewed source. The latest stable GitHub Release can lag a preview on main. Start short-lived feature and fix branches from develop. Use version tags for releases. The shared `preview/publish` branch holds the publication manifest. See the [release guide](docs/PUBLISHING.md) and [contributor guide](CONTRIBUTING.md).
 
-1. Set major, minor, patch, optional revision and a strictly increasing `VERSION_CODE` in [version.properties](version.properties). Version 2.2.0 uses 20117. Publish as a pre-release unless the maintainer explicitly approves stable promotion.
-2. Update [changelog.json](changelog.json). Keep the bundled description channel-neutral. Begin with `Lunera 2.2.0 ·` for this version and a changelog array of title and items groups. Retain older summaries in GitHub Releases. Gradle bundles the current file for offline reading.
+1. Set major, minor, patch, optional revision and a strictly increasing `VERSION_CODE` in [version.properties](version.properties). Version 2.2.0.2 uses 20119. Publish as a pre-release unless the maintainer explicitly approves stable promotion.
+2. Update [changelog.json](changelog.json). Begin the bundled description with `Lunera 2.2.0.2 ·` for this version and a changelog array of title and items groups. Retain older summaries in GitHub Releases. Gradle bundles the current file for offline reading.
 3. Use the original 2.x signing identity. Gradle reads `app/keystore/release.keystore` with `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` from environment variables or local properties. Without that file the release build is unsigned. Keep all signing material outside version control.
 4. Inspect the APK under `app/build/outputs/apk/universalFoss/release/`. Run `apksigner verify --verbose --print-certs`, compare the signer to the previous release, check alignment and install over a populated older build. Never distribute a debug or unsigned APK as an update.
-5. Tag the matching commit with a numeric tag such as `v2.2.0`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
+5. Tag the matching commit with a numeric tag such as `v2.2.0.2`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
 6. If a release fails, stop distribution and publish a corrected higher build. Android ordinarily rejects downgrades. Preserve user data before any uninstall.
 
 ## License and credits

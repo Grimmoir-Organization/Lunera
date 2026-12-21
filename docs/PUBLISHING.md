@@ -19,3 +19,9 @@ If publication fails, inspect the run before retrying. Avoid overwriting a publi
 3. Where the downloadable changelog mentions the preview channel, change only its description to the stable label. The APK reads the version prefix and section list for offline notes. Keep the bundled file in the source tree identical to the signed artifact.
 4. Edit the existing GitHub release, clear the pre-release flag and mark it latest. Include the migration warning for users on the older signing key.
 5. Verify the latest endpoint, version, SHA-256, download link and release feed. Users already on the promoted build should see no pending upgrade.
+
+## Approved stable patch release
+
+For a new stable build, use the signed APK from the tested source and a public base APK from the same signing identity. On the publication branch, update `check.json` and run the signed Android walkthrough first. It reconstructs the target with the updater's Kotlin decoder and installs the result over the base with a populated library.
+
+After the checks pass, merge the tested source and release documentation to `main`. Use the same manifest fields as the preview flow in `stable.json`, with `base` set to the exact source version and `source` set to the merged main commit. The stable workflow checks the main head and the tested APK digest, rebuilds and verifies the patch, and publishes the APK, patch and changelog. Verify the release is latest and the public hashes match. Keep older signed assets available for users still on earlier builds.

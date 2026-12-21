@@ -19,6 +19,7 @@ fun main(args: Array<String>) {
     try {
         delta.inputStream().use { ApkPatch.apply(old, it, output, target.length(), hash) }
         check(java.nio.file.Files.mismatch(output.toPath(), target.toPath()) == -1L)
+        if (args.size == 4) output.copyTo(File(args[3]))
         println("Reconstructed signed APK matches byte for byte: $hash")
     } finally {
         output.delete()
