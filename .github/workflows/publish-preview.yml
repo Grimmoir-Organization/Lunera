@@ -10,6 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            make_patch.py
+            ApkPatch.kt
+            VerifyPatch.kt
+          sparse-checkout-cone-mode: false
       - name: Verify signed release payload and publish as a pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -33,7 +41,7 @@ jobs:
           jq -er '.parts[]' manifest.json >parts
           while read -r part; do
             [[ "$part" =~ ^[0-9a-f]{40}$ ]]
-            gh api "repos/$GH_REPO/git/blobs/$part" -H 'Accept: application/vnd.github.raw+json' >>"$apk" < /dev/null
+            gh api "repos/$GH_REPO/git/blobs/$part" --jq .content < /dev/null | base64 -d >>"$apk"
           done <parts
           echo "$digest  $apk" | sha256sum -c -
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
@@ -44,4 +52,30 @@ jobs:
           unzip -p "$apk" assets/changelog.json | cmp - changelog.json
           jq -r '.changelog[] | "## " + .title, (.items[] | "- " + .), ""' changelog.json >notes.md
           echo "SHA-256 $digest" >>notes.md
-          gh release create "v$version" "$apk" changelog.json --prerelease --latest=false --target "$target" --title "Lunera $version Preview" --notes-file notes.md
+          assets=("$apk" changelog.json)
+          base=$(jq -r '.base // empty' manifest.json)
+          if [[ -n "$base" ]]; then
+            [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ && "$base" != "$version" ]]
+            old="Lunera-$base.apk"
+            gh release download "v$base" -R "$GH_REPO" -p "$old"
+            "$tools" verify --print-certs "$old" | grep -F 'certificate SHA-256 digest: 54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640'
+            patch="Lunera-$base-to-$version.lpatch"
+            python3 make_patch.py "$old" "$apk" "$patch"
+            kotlinc ApkPatch.kt VerifyPatch.kt -include-runtime -d verify.jar
+            java -jar verify.jar "$old" "$apk" "$patch"
+            test "$(stat -c%s "$patch")" -lt "$(stat -c%s "$apk")"
+            assets+=("$patch")
+            echo "The .lpatch file is for automatic updates only. For manual installation, use the APK." >>notes.md
+          fi
+          gh release create "v$version" "${assets[@]}" --prerelease --latest=false --target "$target" --title "Lunera $version Preview" --notes-file notes.md
+          gh api "repos/$GH_REPO/releases/tags/v$version" >published.json
+          jq -e --arg apk "$apk" --arg sha "sha256:$digest" '
+            .prerelease and (.draft | not) and
+            any(.assets[]; .name == $apk and .state == "uploaded" and .digest == $sha) and
+            any(.assets[]; .name == "changelog.json" and .state == "uploaded")
+          ' published.json
+          if [[ -n "$base" ]]; then
+            jq -e --arg p "$patch" --arg hash "sha256:$(sha256sum "$patch" | cut -d ' ' -f1)" 'any(.assets[]; .name == $p and .digest == $hash)' published.json
+          fi
+          jq '{tag_name,prerelease,html_url,assets:[.assets[]|{name,digest,size}]}' published.json
+          gh api "repos/$GH_REPO/releases/latest" --jq '"Latest stable: " + .tag_name'

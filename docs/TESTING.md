@@ -57,3 +57,18 @@ This check covers the emulator and the exercised paths. It does not establish ph
 Use [preview.py](../tools/device/preview.py) with a clean API 32 emulator and the signed stable 2.1.10.3 and preview 2.2.0 APKs as `previous.apk` and `patch.apk`. The script replaces the installed package without clearing storage, checks the one-time upgrade dialog and exercises the analytics tabs and release notes. It opens Android's controls, checks for the Close player command while playing and paused, and verifies a subsequent explicit play. It writes test audio and changes the emulator display settings. Use a disposable emulator only.
 
 The [2.2.0 build and unit tests](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50726691980) used app source commit `81ad209`. A [stable reproduction](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50729359064) recorded an uninitialized playback service exception on tapping Close player. The [signed preview walkthrough](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50730276542) repeated that tap while playing and paused, checked that the media session and notification were gone, restarted and played a track. The emulator crash buffer was empty. All nine fixture songs survived installation over 2.1.10.3. All five time ranges, three ranking tabs, the activity grid and the installed notes were exercised.
+
+## Update and media control regressions
+
+- Open a long update offer, scroll to the last line, start the update and return to the library. Confirm that the update continues and Android can still present its install prompt. Repeat with explicit cancellation.
+- Tap X while playing and again after pausing. Check the expanded Android panel for a leftover play-only card. Verify the media session and notification are gone. Reopen the library and play another song.
+- In light mode, open Settings with music selected and check for a shadow along the bottom of the wallpaper.
+- With JDK 17 or newer, run the Android updater’s decoder against two signed APKs. The verifier compares every byte, including the signing block.
+
+```bash
+python3 tools/make_patch.py old.apk new.apk test.lpatch
+kotlinc feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/ApkPatch.kt tools/device/VerifyPatch.kt -include-runtime -d verify.jar
+java -jar verify.jar old.apk new.apk test.lpatch
+```
+
+The [Android 12L walkthrough](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50777351080) used a disposable signing key for both versions on an isolated emulator. It checked a populated upgrade, playback dismissal with Android’s panel open, relaunch, replay and patch reconstruction. The [update test](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50774015558) used a local debug offer with 32 entries and a delayed transfer. These checks do not verify production signing or the live release download.
