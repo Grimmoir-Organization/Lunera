@@ -11,6 +11,7 @@ import preview
 preview.launch = launch
 def run():
     preview.populate()
+    shell("am","force-stop",package)
     launch()
     snap("start")
     touch("tap",642,168)
