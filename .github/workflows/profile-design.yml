@@ -1,0 +1,42 @@
+name: Profile the 2.2.0.2 player design sheet
+on:
+  push:
+    branches: [preview/publish]
+    paths: [tools/profile_design.py, .github/workflows/profile-design.yml]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify reference and signed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.2.0.2 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.2.apk'
+          mv Lunera-2.2.0.2.apk previous.apk
+          echo '566efa519894de8046e55a075101c8d263d13a3c23a6137c91d5b67871a44d94  previous.apk' | sha256sum -c -
+          if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+          ffmpeg -loglevel error -f lavfi -i 'testsrc2=size=2400x2400:rate=1' -frames:v 1 cover.jpg
+          ffmpeg -loglevel error -f lavfi -i 'sine=frequency=220:duration=540' -i cover.jpg -map 0:a -map 1:v -c:a libmp3lame -b:a 64k -c:v copy -id3v2_version 3 -metadata title=Track04 -metadata artist=Lunera -metadata album=Test -disposition:v attached_pic sample.mp3
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: PYTHONPATH=tools/device python3 -u tools/profile_design.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: baseline-design
+          path: evidence
+          retention-days: 2
