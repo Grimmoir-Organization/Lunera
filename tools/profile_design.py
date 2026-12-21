@@ -21,7 +21,7 @@ def populate():
     else:
         raise RuntimeError("Emulator media storage did not mount")
     time.sleep(4)
-    for i in range(9):
+    for i in range(28):
         folder = ["Amber", "Blue", "Coral"][i % 3]
         title = "Echo" if i < 3 else f"Track{i:02}"
         path = f"/sdcard/Music/{folder}/{title}.wav"
@@ -56,40 +56,46 @@ def populate():
     if hits("^OK$"):
         tap("^OK$")
         snap("stable-library")
-    tap("^Echo$")
-    time.sleep(4)
-    tap("^Track03$")
-    time.sleep(4)
-    snap("before-pause")
-    tap("^Pause$")
-    time.sleep(2)
-    shell("am", "force-stop", PACKAGE)
 
-
-
-Path("evidence").mkdir(exist_ok=True)
-try:
-    assert shell("getprop","ro.kernel.qemu").strip()=="1"
-    populate()
-    launch()
-    snap("library")
-    tap("^Track04$")
-    time.sleep(4)
+def wallpaper():
+    adb("push","cover.jpg","/sdcard/Pictures/Lunera.jpg")
+    shell("am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file:///sdcard/Pictures/Lunera.jpg")
     touch("tap",642,168)
     snap("settings")
     tap("^Appearance$")
     snap("appearance")
-    shell("dumpsys","gfxinfo",PACKAGE,"reset")
-    tap("^Player design$")
-    time.sleep(3)
+    tap("Themes & colors")
+    snap("themes")
     for i in range(3):
-        Path("evidence/design"+str(i)+".png").write_bytes(adb("exec-out","screencap","-p"))
-        touch("swipe",165,470,610,470,400)
-        touch("swipe",600,490,140,490,420)
+        if hits("Choose photo or video"): break
+        swipe()
+        snap("themes"+str(i))
+    tap("Choose photo or video")
+    snap("picker")
+    if hits("Lunera.jpg"): tap("Lunera.jpg")
+    else: touch("tap",125,430)
+    time.sleep(3)
+    snap("crop")
+    tap("^Done$")
+    time.sleep(4)
+    snap("saved")
+    for _ in range(3): back()
+    snap("wallpaper")
+
+def run():
+    assert shell("getprop","ro.kernel.qemu").strip()=="1"
+    populate()
+    shell("cmd","uimode","night","no")
+    time.sleep(4)
+    snap("day")
+    wallpaper()
+    swipe()
+    snap("folded")
+    touch("tap",220,1490)
+    snap("left")
     back()
-    snap("after")
-    assert hits("Themes & colors")
-finally:
-    log=shell("logcat","-d","-b","crash")+"\n"+shell("logcat","-d","-b","events","-s","am_anr")
-    Path("evidence/errors.txt").write_text(log)
-    Path("evidence/frames.txt").write_text(shell("dumpsys","gfxinfo",PACKAGE))
+    snap("returned")
+
+if __name__=="__main__":
+    Path("evidence").mkdir(exist_ok=True)
+    run()
