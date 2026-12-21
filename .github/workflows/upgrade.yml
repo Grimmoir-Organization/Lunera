@@ -17,9 +17,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v2.2.0 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.apk'
-          mv Lunera-2.2.0.apk previous.apk
-          echo '748b884f74a867f6dae45383e0282759dd4c2a537b417f00cfeed13640241609  previous.apk' | sha256sum -c -
+          gh release download v2.2.0.1 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.1.apk'
+          mv Lunera-2.2.0.1.apk previous.apk
+          echo '6ee12e8e5a411053ad82f3acbd68b511496e508b005cced32b339b139dd17d4d  previous.apk' | sha256sum -c -
           if test -f check.json; then
             jq -er '.parts[]' check.json >parts
             while read -r part; do
@@ -31,9 +31,12 @@ jobs:
             "$tools" verify --print-certs patch.apk >cert.txt
             grep -F 'certificate SHA-256 digest: 54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640' cert.txt
             "$(dirname "$tools")/zipalign" -c 4 patch.apk
-            python3 make_patch.py previous.apk patch.apk test.lpatch
+            python3 make_patch.py previous.apk patch.apk Lunera-2.2.0.1-to-2.2.0.2.lpatch
             kotlinc ApkPatch.kt VerifyPatch.kt -include-runtime -d verify.jar
-            java -jar verify.jar previous.apk patch.apk test.lpatch
+            java -jar verify.jar previous.apk patch.apk Lunera-2.2.0.1-to-2.2.0.2.lpatch reconstructed.apk
+            cmp reconstructed.apk patch.apk
+            mv reconstructed.apk patch.apk
+            sha256sum *.lpatch
           fi
           sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2

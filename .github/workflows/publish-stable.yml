@@ -1,0 +1,86 @@
+name: Publish signed Lunera stable release
+on:
+  push:
+    branches: [preview/publish]
+    paths: [stable.json]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            make_patch.py
+            ApkPatch.kt
+            VerifyPatch.kt
+          sparse-checkout-cone-mode: false
+      - name: Verify signed release payload and publish stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/contents/stable.json?ref=$GITHUB_SHA" --jq .content | base64 -d >manifest.json
+          target=$(jq -er '.source' manifest.json)
+          digest=$(jq -er '.sha256' manifest.json)
+          [[ "$target" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^[0-9a-f]{64}$ ]]
+          test "$target" = "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
+          gh api "repos/$GH_REPO/contents/changelog.json?ref=$target" --jq .content | base64 -d >changelog.json
+          version=$(jq -er '.version' manifest.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          gh api "repos/$GH_REPO/contents/version.properties?ref=$target" --jq .content | base64 -d >version.properties
+          test "$version" = "$(awk -F= '/^VERSION_(MAJOR|MINOR|PATCH)=/{print $2} /^VERSION_REVISION=/ && $2+0>0 {print $2}' version.properties | paste -sd .)"
+          code=$(awk -F= '/^VERSION_CODE=/{print $2}' version.properties)
+          [[ "$code" =~ ^[0-9]+$ ]]
+          apk="Lunera-$version.apk"
+          jq -er '.parts[]' manifest.json >parts
+          while read -r part; do
+            [[ "$part" =~ ^[0-9a-f]{40}$ ]]
+            gh api "repos/$GH_REPO/git/blobs/$part" --jq .content < /dev/null | base64 -d >>"$apk"
+          done <parts
+          echo "$digest  $apk" | sha256sum -c -
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs "$apk" >cert.txt
+          grep -F 'certificate SHA-256 digest: 54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640' cert.txt
+          "$(dirname "$tools")/aapt2" dump badging "$apk" >badging.txt
+          grep -F "package: name='org.grimmoir.lunera'" badging.txt | grep -F "versionCode='$code'" | grep -F "versionName='$version'"
+          unzip -p "$apk" assets/changelog.json | cmp - changelog.json
+          jq -r '.changelog[] | "## " + .title, (.items[] | "- " + .), ""' changelog.json >notes.md
+          echo "SHA-256 $digest" >>notes.md
+          assets=("$apk" changelog.json)
+          base=$(jq -r '.base // empty' manifest.json)
+          if [[ -n "$base" ]]; then
+            [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ && "$base" != "$version" ]]
+            old="Lunera-$base.apk"
+            gh release download "v$base" -R "$GH_REPO" -p "$old"
+            "$tools" verify --print-certs "$old" | grep -F 'certificate SHA-256 digest: 54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640'
+            patch="Lunera-$base-to-$version.lpatch"
+            python3 make_patch.py "$old" "$apk" "$patch"
+            kotlinc ApkPatch.kt VerifyPatch.kt -include-runtime -d verify.jar
+            java -jar verify.jar "$old" "$apk" "$patch"
+            test "$(stat -c%s "$patch")" -lt "$(stat -c%s "$apk")"
+            assets+=("$patch")
+            echo "The .lpatch file is for automatic updates only. For manual installation, use the APK." >>notes.md
+          fi
+          test "$target" = "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
+          test "$digest" = "$(gh api "repos/$GH_REPO/contents/check.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -er .sha256)"
+          echo >>notes.md
+          echo "For the smaller update from $base, open Settings → Software Update → Check for updates. Android may ask for installation approval. Users on 1.x should back up their library before switching signing identities." >>notes.md
+          gh release create "v$version" "${assets[@]}" --latest=true --target "$target" --title "Lunera $version" --notes-file notes.md
+          gh api "repos/$GH_REPO/releases/tags/v$version" >published.json
+          jq -e --arg apk "$apk" --arg sha "sha256:$digest" '
+            (.prerelease | not) and (.draft | not) and
+            any(.assets[]; .name == $apk and .state == "uploaded" and .digest == $sha) and
+            any(.assets[]; .name == "changelog.json" and .state == "uploaded")
+          ' published.json
+          if [[ -n "$base" ]]; then
+            jq -e --arg p "$patch" --arg hash "sha256:$(sha256sum "$patch" | cut -d ' ' -f1)" 'any(.assets[]; .name == $p and .digest == $hash)' published.json
+          fi
+          jq '{tag_name,prerelease,html_url,assets:[.assets[]|{name,digest,size}]}' published.json
+          gh api "repos/$GH_REPO/releases/latest" --jq '"Latest stable: " + .tag_name'
+          test "v$version" = "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"

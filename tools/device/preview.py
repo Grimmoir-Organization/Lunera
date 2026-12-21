@@ -1,4 +1,4 @@
-"""Upgrade a populated Lunera install and exercise the 2.2.0.1 preview on a disposable emulator."""
+"""Upgrade a populated Lunera install and exercise the 2.2.0.2 preview on a disposable emulator."""
 
 from pathlib import Path
 import re
@@ -89,7 +89,7 @@ def check_insights():
         snap("updates-end")
     tap("What.s new")
     snap("notes")
-    assert hits("Lunera 2.2.0.1") and hits("Android media controls")
+    assert hits("Lunera 2.2.0.2") and hits("About Lunera")
     swipe()
     snap("notes-end")
     assert not hits("Previous versions")
@@ -150,7 +150,7 @@ def run():
     populate()
     print(adb("install", "-r", "patch.apk"))
     info = shell("dumpsys", "package", PACKAGE)
-    assert "versionCode=20118" in info and "versionName=2.2.0.1" in info
+    assert "versionCode=20119" in info and "versionName=2.2.0.2" in info
     launch()
     snap("upgrade")
     tap("^OK$")
@@ -160,6 +160,26 @@ def run():
     time.sleep(3)
     touch("tap", 642, 168)
     snap("settings-light")
+    if not hits("^About Lunera$"):
+        swipe()
+        snap("more-settings")
+    tap("^About Lunera$")
+    snap("about")
+    assert hits("20119") and hits("2.2.0.2") and hits("What's new")
+    tap("What's new")
+    snap("about-notes")
+    assert hits("About Lunera") and hits("2.2.0.2")
+    back()
+    snap("about-back")
+    tap("^Software Update$")
+    snap("about-updates")
+    assert hits("Check for updates")
+    back()
+    swipe()
+    snap("about-end")
+    assert hits("License and credits") and hits("Report an issue")
+    back()
+    snap("back-settings")
     back()
     shell("cmd", "uimode", "night", "yes")
     time.sleep(3)
