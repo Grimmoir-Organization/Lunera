@@ -1,0 +1,51 @@
+name: Test long notes and navigation during update
+on:
+  push:
+    branches: [preview/publish]
+    paths: [tools/qa/**, .github/workflows/check-offer.yml]
+permissions:
+  contents: read
+jobs:
+  offer:
+    timeout-minutes: 48
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ece3f4d01e61391ceeff6bf15269a08cafac4118
+          persist-credentials: false
+          path: candidate
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Create two debug builds with a local test offer
+        run: |
+          cd candidate
+          python3 ../tools/qa/offer.py
+          bash gradlew :app:assembleUniversalFossDebug
+          cp app/build/outputs/apk/universalFoss/debug/*.apk ../previous.apk
+          sed -i 's/VERSION_REVISION=1/VERSION_REVISION=2/;s/VERSION_CODE=20118/VERSION_CODE=20119/' version.properties
+          bash gradlew :app:assembleUniversalFossDebug
+          cp app/build/outputs/apk/universalFoss/debug/*.apk ../candidate.apk
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: python3 -u tools/qa/check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offer-check
+          path: evidence
+          retention-days: 2
