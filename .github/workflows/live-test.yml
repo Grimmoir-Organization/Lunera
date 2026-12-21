@@ -1,0 +1,40 @@
+name: Test stable download using the installed updater
+on:
+  push:
+    branches: [preview/publish]
+    paths: [tools/live.py, .github/workflows/live-test.yml]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify reference and signed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.2.0.1 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.1.apk'
+          mv Lunera-2.2.0.1.apk previous.apk
+          echo '6ee12e8e5a411053ad82f3acbd68b511496e508b005cced32b339b139dd17d4d  previous.apk' | sha256sum -c -
+          jq -er .sha256 stable.json >expected
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: PYTHONPATH=tools/device python3 -u tools/live.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live
+          path: evidence
+          retention-days: 2
