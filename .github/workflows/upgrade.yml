@@ -17,9 +17,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v2.2.0.1 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.1.apk'
-          mv Lunera-2.2.0.1.apk previous.apk
-          echo '6ee12e8e5a411053ad82f3acbd68b511496e508b005cced32b339b139dd17d4d  previous.apk' | sha256sum -c -
+          gh release download v2.2.0.2 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.2.apk'
+          mv Lunera-2.2.0.2.apk previous.apk
+          echo '566efa519894de8046e55a075101c8d263d13a3c23a6137c91d5b67871a44d94  previous.apk' | sha256sum -c -
           if test -f check.json; then
             jq -er '.parts[]' check.json >parts
             while read -r part; do
@@ -31,13 +31,16 @@ jobs:
             "$tools" verify --print-certs patch.apk >cert.txt
             grep -F 'certificate SHA-256 digest: 54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640' cert.txt
             "$(dirname "$tools")/zipalign" -c 4 patch.apk
-            python3 make_patch.py previous.apk patch.apk Lunera-2.2.0.1-to-2.2.0.2.lpatch
+            python3 make_patch.py previous.apk patch.apk Lunera-2.2.0.2-to-2.2.0.3.lpatch
             kotlinc ApkPatch.kt VerifyPatch.kt -include-runtime -d verify.jar
-            java -jar verify.jar previous.apk patch.apk Lunera-2.2.0.1-to-2.2.0.2.lpatch reconstructed.apk
+            java -jar verify.jar previous.apk patch.apk Lunera-2.2.0.2-to-2.2.0.3.lpatch reconstructed.apk
             cmp reconstructed.apk patch.apk
             mv reconstructed.apk patch.apk
             sha256sum *.lpatch
           fi
+          if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+          ffmpeg -loglevel error -f lavfi -i 'testsrc2=size=2400x2400:rate=1' -frames:v 1 cover.jpg
+          ffmpeg -loglevel error -f lavfi -i 'sine=frequency=220:duration=540' -i cover.jpg -map 0:a -map 1:v -c:a libmp3lame -b:a 64k -c:v copy -id3v2_version 3 -metadata title=Track04 -metadata artist=Lunera -metadata album=Test -disposition:v attached_pic sample.mp3
           sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:

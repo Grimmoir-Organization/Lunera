@@ -1,4 +1,4 @@
-"""Upgrade a populated Lunera install and exercise the 2.2.0.2 release candidate on a disposable emulator."""
+"""Upgrade a populated Lunera install and exercise the 2.2.0.3 release candidate on a disposable emulator."""
 
 from pathlib import Path
 import re
@@ -29,7 +29,11 @@ def populate():
             audio.setparams((1, 2, 8000, 0, "NONE", ""))
             audio.writeframes(bytes(16000 * (180 + i)))
         shell("mkdir", "-p", f"/sdcard/Music/{folder}")
-        adb("push", "sample.wav", path)
+        if i == 4 and Path("sample.mp3").exists():
+            path = path.replace(".wav",".mp3")
+            adb("push","sample.mp3",path)
+        else:
+            adb("push", "sample.wav", path)
         shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
     print(adb("install", "-g", "previous.apk"))
     launch()
@@ -62,154 +66,146 @@ def populate():
     shell("am", "force-stop", PACKAGE)
 
 
-def check_insights():
-    touch("tap", 642, 168)
-    snap("settings")
-    tap("^Listening Insights$")
-    snap("insights")
-    assert hits("Listening pulse") and hits("Time-of-day activity")
-    for label in ["7D", "90D", "All", "Today", "30D"]:
-        tap("^" + label + "$")
-        snap("range-" + label)
-    if hits("^AM$"):
-        touch("tap", 280, hits("^AM$")[0][2])
-        snap("selected")
-    swipe()
-    snap("rotation")
-    for tab in ["Folders", "Artists", "Songs"]:
-        tap("^" + tab + "$")
-        snap(tab)
-    assert hits("Top backdrop pairing")
-    back()
-    snap("settings-again")
-    tap("^Software Update$")
-    snap("updates")
-    if not hits("What.s new"):
-        swipe()
-        snap("updates-end")
-    tap("What.s new")
-    snap("notes")
-    assert hits("Lunera 2.2.0.2") and hits("About Lunera")
-    swipe()
-    snap("notes-end")
-    assert not hits("Previous versions")
-    back()
-    back()
-    back()
-    snap("home")
+def visit(label,pattern):
+    tap(pattern)
+    snap(label)
 
+def leave(label):
+    back()
+    snap(label)
 
-def close_player(mode):
-    shell("wm", "size", "720x2100")
-    time.sleep(2)
-    if mode == "paused":
-        snap("before-pause")
-        tap("^Pause$")
-        time.sleep(2)
-    state = shell("dumpsys", "media_session")
-    Path("evidence/" + mode + "-before.txt").write_text(state)
-    print("Android reports custom close", "Close player" in state)
-    shell("cmd", "statusbar", "expand-notifications")
-    time.sleep(2)
-    snap(mode + "-controls")
-    if hits("^Close player$"):
-        tap("^Close player$")
-        print("Tapped Android Close player", mode)
+def check_design():
+    shell("dumpsys","gfxinfo",PACKAGE,"reset")
+    visit("design","^Player design$")
+    assert hits("Square artwork") and hits("Full bleed")
+    visit("full","^Full bleed$")
+    visit("square","^Square artwork$")
+    # Repeatedly browse designs while a real audio track with embedded artwork plays.
+    for i in range(3):
+        for label in ["Card","Vinyl","Clover","Apple Music","Apple Music v2"]:
+            tap("^"+label+"$")
+    snap("still-responsive")
+    visit("preview-vinyl","^Vinyl$")
+    visit("applied","^Use Vinyl$")
+    assert hits("In use .*Vinyl")
+    swipe()
+    snap("design-options")
+    touch("swipe",350,430,350,1330,280)
+    snap("styles")
+    visit("preview-v2","^Apple Music v2$")
+    visit("restored","^Use Apple Music v2$")
+    assert hits("Square artwork")
+    if hits("^Close$"):
+        tap("^Close$")
     else:
-        touch("swipe", 340, 96, 340, 1840, 600)
-        time.sleep(2)
-        # Android 12L's animated seek bar prevents an idle UiAutomator dump.
-        # The expanded fourth action is centered at (540, 1632) on this AVD.
-        assert "Close player" in state
-        Path("evidence/" + mode + "-expanded.png").write_bytes(adb("exec-out", "screencap", "-p"))
-        touch("tap", 540, 1632)
-        print("Tapped notification Close player", mode)
-    time.sleep(3)
-    Path("evidence/" + mode + "-closed.png").write_bytes(adb("exec-out", "screencap", "-p"))
-    # A stopped session alone is insufficient. Check for a cached play-only card too.
-    try:
-        snap(mode + "-dismissal")
-        visible = hits("^Track0[5-6]$|^Echo$|from Lunera")
-        print("System UI cards after X", mode, visible)
-        Path("evidence/" + mode + "-visible.txt").write_text(str(visible))
-    finally:
-        shell("cmd", "statusbar", "collapse")
-    time.sleep(2)
-    after = shell("dumpsys", "media_session")
-    Path("evidence/" + mode + "-after.txt").write_text(after)
-    assert "Close player" not in after
-    assert not re.search(r"\|org\.grimmoir\.lunera\|888\|", shell("cmd", "notification", "list"))
-    shell("wm", "size", "720x1600")
-    time.sleep(2)
-    snap(mode + "-library")
+        touch("tap",66,152)
+    snap("closed")
+    Path("evidence/frames.txt").write_text(shell("dumpsys","gfxinfo",PACKAGE))
+    assert hits("Themes & colors")
+    for i in range(2):
+        visit("repeat-design"+str(i),"^Player design$")
+        assert hits("Full bleed")
+        leave("repeat-close"+str(i))
+        assert hits("Liquid Glass")
 
+def check_appearance():
+    visit("appearance","^Appearance$")
+    check_design()
+    visit("themes","^Themes & colors$")
+    assert hits("Accent color")
+    swipe()
+    snap("background")
+    leave("appearance2")
+    visit("glass","^Liquid Glass$")
+    if not hits("Advanced glass settings"):
+        swipe()
+        snap("glass-end")
+    visit("advanced","Advanced glass settings")
+    swipe()
+    snap("advanced-scroll")
+    leave("glass-return")
+    leave("appearance3")
+    visit("details","^More player options$")
+    swipe()
+    snap("details-end")
+    leave("appearance4")
+    leave("settings2")
+
+def check_audio():
+    visit("audio","^Player & audio$")
+    visit("controls","^Playback controls$")
+    assert hits("Remember last queue")
+    swipe()
+    snap("controls-end")
+    assert hits("Keep screen on")
+    leave("audio2")
+    visit("transitions","^Song transitions$")
+    visit("crossfade","^Crossfade$")
+    assert hits("seconds")
+    row=hits("^1 s$")[0]
+    touch("swipe",330,row[2]-66,536,row[2]-66,360)
+    snap("overlap")
+    leave("audio3")
+    visit("saved-transition","^Song transitions$")
+    assert hits("seconds")
+    leave("audio4")
+    leave("settings3")
 
 def run():
-    assert shell("getprop", "ro.kernel.qemu").strip() == "1"
-    assert "package:" + PACKAGE not in shell("pm", "list", "packages")
+    assert shell("getprop","ro.kernel.qemu").strip()=="1"
+    assert "package:"+PACKAGE not in shell("pm","list","packages")
     populate()
-    print(adb("install", "-r", "patch.apk"))
-    info = shell("dumpsys", "package", PACKAGE)
-    assert "versionCode=20119" in info and "versionName=2.2.0.2" in info
+    print(adb("install","-r","patch.apk"))
+    assert "versionCode=20120" in shell("dumpsys","package",PACKAGE)
     launch()
     snap("upgrade")
-    tap("^OK$")
-    snap("upgraded")
+    visit("upgraded","^OK$")
     assert hits("9 songs")
-    shell("cmd", "uimode", "night", "no")
+    visit("playing","^Track04$")
     time.sleep(3)
-    touch("tap", 642, 168)
-    snap("settings-light")
-    if not hits("^About Lunera$") or hits("^About Lunera$")[0][2] > 1430:
-        swipe()
-        snap("more-settings")
-    tap("^About Lunera$")
-    snap("about")
-    assert hits("20119") and hits("2.2.0.2") and hits("What's new")
-    tap("What's new")
-    snap("about-notes")
-    assert hits("About Lunera") and hits("2.2.0.2")
+    assert hits("Pause")
+    touch("tap",642,168)
+    snap("settings")
+    check_appearance()
+    check_audio()
     back()
-    snap("about-back")
-    tap("^Software Update$")
-    snap("about-updates")
-    assert hits("Check for updates")
-    back()
-    swipe()
-    snap("about-end")
-    assert hits("License and credits") and hits("Report an issue")
-    back()
-    snap("back-settings")
-    back()
-    shell("cmd", "uimode", "night", "yes")
-    time.sleep(3)
-    snap("songs")
-    tap("^Track04$")
+    snap("history-start")
+    visit("night-history","^History$")
+    assert hits("Today") and hits("Track04")
+    shell("cmd","uimode","night","no")
     time.sleep(4)
-    tap("^Track05$")
+    snap("day-history")
+    if not hits("Today"):
+        visit("day-history-return","^History$")
+    assert hits("Today") and hits("Track04")
+    visit("history-search","^Search$")
+    shell("input","text","Track04")
     time.sleep(2)
-    check_insights()
-    close_player("playing")
-    tap("^Track06$")
+    snap("history-match")
+    assert hits("^Track04$") and not hits("^Track03$")
+    tap("^Back$")
+    snap("history-clear")
+    assert hits("Today")
+    back()
     time.sleep(4)
-    close_player("paused")
-    shell("am", "force-stop", PACKAGE)
-    launch()
-    snap("reopen")
-    assert hits("9 songs") and not hits("^OK$")
-    assert "Close player" not in shell("dumpsys", "media_session")
-    tap("^Track07$")
-    time.sleep(3)
-    snap("replay")
-    assert "Close player" in shell("dumpsys", "media_session")
-
+    snap("day-library")
+    touch("tap",642,168)
+    snap("day-settings")
+    visit("day-appearance","^Appearance$")
+    visit("day-design","^Player design$")
+    assert hits("Square artwork")
+    leave("day-close")
+    leave("day-return")
+    visit("day-audio","^Player & audio$")
+    visit("day-transitions","^Song transitions$")
+    assert hits("seconds")
+    assert "state=PlaybackState {state=PLAYING" in shell("dumpsys","media_session") or "state=3" in shell("dumpsys","media_session") or "PLAYING" in shell("dumpsys","media_session")
 
 if __name__ == "__main__":
     Path("evidence").mkdir(exist_ok=True)
     try:
         run()
     finally:
-        Path("evidence/errors.txt").write_text(shell("logcat", "-d", "-b", "crash"))
-    assert PACKAGE not in Path("evidence/errors.txt").read_text()
-    for mode in ("playing", "paused"):
-        assert Path(f"evidence/{mode}-visible.txt").read_text() == "[]", mode + " card still visible"
+        log=shell("logcat","-d","-b","crash")+"\n"+shell("logcat","-d","-b","events","-s","am_anr")
+        Path("evidence/errors.txt").write_text(log)
+    assert PACKAGE not in log
