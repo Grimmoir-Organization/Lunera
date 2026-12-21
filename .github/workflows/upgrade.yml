@@ -1,0 +1,51 @@
+name: Signed Android walkthrough
+on:
+  push:
+    branches: [preview/publish]
+    paths: [check.json, tools/device/**, .github/workflows/upgrade.yml]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify reference and signed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.1.10.3 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.1.10.3.apk'
+          mv Lunera-2.1.10.3.apk previous.apk
+          echo '1b8d3f3eaf1c584d056d7adc6e66a359dccb846fc3ef984d177fc9848268f58b  previous.apk' | sha256sum -c -
+          if test -f check.json; then
+            jq -er '.parts[]' check.json >parts
+            while read -r part; do
+              [[ "$part" =~ ^[0-9a-f]{40}$ ]]
+              gh api "repos/$GITHUB_REPOSITORY/git/blobs/$part" -H 'Accept: application/vnd.github.raw+json' >>patch.apk < /dev/null
+            done <parts
+            echo "$(jq -er .sha256 check.json)  patch.apk" | sha256sum -c -
+            tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+            "$tools" verify --print-certs patch.apk >cert.txt
+            grep -F 'certificate SHA-256 digest: 54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640' cert.txt
+            "$(dirname "$tools")/zipalign" -c 4 patch.apk
+          fi
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: bash tools/device/check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walkthrough
+          path: evidence
+          retention-days: 2
