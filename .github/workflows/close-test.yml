@@ -1,0 +1,53 @@
+name: Test Android dismissal with an ephemeral emulator key
+on:
+  push:
+    branches: [preview/publish]
+    paths: [.github/workflows/close-test.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-base
+          github-token: ${{ github.token }}
+          run-id: 50774447269
+          path: unsigned
+      - name: Sign both test APKs with one disposable key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.2.0 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.apk'
+          mv Lunera-2.2.0.apk previous.apk
+          echo '748b884f74a867f6dae45383e0282759dd4c2a537b417f00cfeed13640241609  previous.apk' | sha256sum -c -
+          keytool -genkeypair -alias test -keystore test.jks -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 7 -dname CN=Emulator
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" sign --ks test.jks --ks-pass pass:android previous.apk
+          "$signer" sign --ks test.jks --ks-pass pass:android --out patch.apk "$(find unsigned -name '*-unsigned.apk' | head -1)"
+          python3 make_patch.py previous.apk patch.apk test.lpatch
+          kotlinc ApkPatch.kt VerifyPatch.kt -include-runtime -d verify.jar
+          java -jar verify.jar previous.apk patch.apk test.lpatch
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: bash tools/device/check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walkthrough
+          path: evidence
+          retention-days: 2
