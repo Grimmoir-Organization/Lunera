@@ -72,7 +72,8 @@ fun FoldingTabBar(
 ) {
     // Rebuilt each composition so tab lambdas capture the current selection and colors.
     val scope = FloatingTabBarScopeImpl().apply { content() }
-    val isInline = scrollConnection.isInline
+    // The middle of a folded bar is reserved for the playing track.
+    val isInline = accessory != null && scrollConnection.isInline
     val inSearch = searchMode && searchBarContent != null
 
     val fold = remember { Animatable(if (isInline) 1f else 0f) }
@@ -251,11 +252,15 @@ fun FoldingTabBar(
         layout(width, geometry.height) {
             val rowY = geometry.rowY
             surface.placeRelative(0, rowY)
-            tabs.placeRelative(0, rowY)
+            // Alpha and cleared semantics do not remove pointer input. Only place
+            // the controls belonging to the visible navigation mode.
+            if (!foldedOrSearching && p < 1f / 3f && search.value < 1f) {
+                tabs.placeRelative(0, rowY)
+            }
             selectedButton.placeRelative(geometry.selectedX, rowY)
             searchSurface.placeRelative(geometry.searchX, rowY)
             searchControl.placeRelative(geometry.searchX, rowY)
-            field.placeRelative(geometry.searchX, rowY)
+            if (inSearch && !isInline) field.placeRelative(geometry.searchX, rowY)
             player.placeRelative(geometry.playerX, geometry.playerY)
         }
     }

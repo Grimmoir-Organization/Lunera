@@ -432,7 +432,7 @@ fun UpdateScreen(navController: NavHostController) {
                             )
                             if (currentStatus.size.isNotBlank()) {
                                 Text(
-                                    text = stringResource(R.string.update_size_v, currentStatus.size),
+                                    text = currentStatus.size + " MB",
                                     style = AppTheme.typography.bodyMedium,
                                     color = AppTheme.colorScheme.onSurfaceVariant
                                 )
@@ -740,7 +740,7 @@ suspend fun checkForUpdate(
                     val formattedReleaseDate = formatGitHubDate(publishedAt)
                     val assets = targetRelease.getJSONArray("assets")
 
-                    var apkSizeInMB = ""
+                    var downloadSize = ""
                     var apkDownloadUrl = ""
                     for (j in 0 until assets.length()) {
                         val asset = assets.getJSONObject(j)
@@ -749,14 +749,18 @@ suspend fun checkForUpdate(
                             val apkSizeInBytes = asset.getLong("size")
                             apkDownloadUrl = asset.getString("browser_download_url")
                             val patchSize = org.grimmoir.lunera.core.updater.downloadmanager.rememberPatch(context, assets, j, tagWithPrefix)
-                            apkSizeInMB = String.format("%.1f", (patchSize ?: apkSizeInBytes) / 1_000_000.0)
+                            downloadSize = if (patchSize != null) {
+                                "Patch · " + String.format("%.1f", patchSize / 1_000_000.0)
+                            } else {
+                                "Full APK · " + String.format("%.1f", apkSizeInBytes / 1_000_000.0)
+                            }
                             break
                         }
                     }
 
                     if (apkDownloadUrl.isNotEmpty()) {
                         withContext(Dispatchers.Main) {
-                            onSuccess(displayTag, true, changelogList, apkSizeInMB, formattedReleaseDate, description, imageUrl, apkDownloadUrl, targetRelease.optBoolean("prerelease") || targetTagName.startsWith("b"))
+                            onSuccess(displayTag, true, changelogList, downloadSize, formattedReleaseDate, description, imageUrl, apkDownloadUrl, targetRelease.optBoolean("prerelease") || targetTagName.startsWith("b"))
                         }
                         return@withContext
                     }

@@ -66,7 +66,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -802,7 +801,6 @@ internal fun AppRootContent(
                     }
                 }
 
-                val navBarTotalHeight = bottomInset + NavigationBarHeight
 
                 // Top-level tabs and routes without local chrome share this haze source.
 
@@ -1109,28 +1107,6 @@ internal fun AppRootContent(
                 ) {
                     if (!showRail && !isSettingsRoute && AppRoutePolicy.showsPlayer(currentRoute)) {
                         Box(Modifier.fillMaxSize()) {
-                            // Apple Music-style progressive scrim
-                            if (appleMusicUi && isGlassAllowed()) {
-                                val chromeBackground = if (LocalAmbientDarkChrome.current.value) {
-                                    LocalAmbientBackgroundColor.current.value
-                                } else baseBg
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .height(navBarTotalHeight + 56.dp)
-                                        .background(
-                                            Brush.verticalGradient(
-                                                0f to Color.Transparent,
-                                                0.35f to chromeBackground.copy(alpha = 0.15f),
-                                                0.6f to chromeBackground.copy(alpha = 0.4f),
-                                                0.85f to chromeBackground.copy(alpha = 0.7f),
-                                                1f to chromeBackground,
-                                            )
-                                        )
-                                )
-                            }
-
                             if (pooledGlass != null) {
                                 // Draws nothing: it only keeps the shared blur current,
                                 // and must run after the content records and before the

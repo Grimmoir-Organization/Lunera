@@ -5,6 +5,9 @@
 
 package org.grimmoir.lunera.ui.screens
 import androidx.compose.foundation.layout.Column
+import org.grimmoir.lunera.ui.component.LocalGlassEffectConfig
+import org.grimmoir.lunera.ui.component.hasCustomHomeBackground
+import org.grimmoir.lunera.ui.component.liquidGlass
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import org.grimmoir.lunera.ui.ios.compat.LocalContentColor
@@ -204,7 +207,13 @@ fun HistoryScreen(
 
     // A new cover or search result must not change the entire screen's contrast.
     val colors = IosTheme.colors
+    val wallpaper = hasCustomHomeBackground()
     val onTint = colors.label
+    val rowSurface = colors.secondarySystemGroupedBackground.copy(alpha = if (wallpaper) 0.32f else 0.94f)
+    // One stationary wallpaper sample for the whole list, independent of row count.
+    val historySurface = if (wallpaper) Modifier.liquidGlass(
+        config = LocalGlassEffectConfig.current, applyEdgeEffects = false, outerShadow = false
+    ) else Modifier.background(colors.systemGroupedBackground)
     val chromeShape = ContinuousRoundedRectangle(percent = 50)
     val canShuffle = if (historySource == HistorySource.REMOTE)
         filteredRemoteContent?.any { it.songs.isNotEmpty() } == true else allEvents.isNotEmpty()
@@ -230,11 +239,11 @@ fun HistoryScreen(
     }
 
     CompositionLocalProvider(LocalContentColor provides onTint) {
-        Column(Modifier.fillMaxSize().background(colors.systemGroupedBackground.copy(alpha = 0.36f))) {
+        Column(Modifier.fillMaxSize().then(historySurface)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.systemGroupedBackground.copy(alpha = 0.94f))
+                    .background(colors.systemGroupedBackground.copy(alpha = if (wallpaper) 0.16f else 0.94f))
                     .windowInsetsPadding(appTopBarWindowInsets())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -396,7 +405,7 @@ fun HistoryScreen(
 
                 if (historySource == HistorySource.REMOTE && isLoggedIn) {
                     filteredRemoteContent?.forEach { section ->
-                        stickyHeader(contentType = "date_header") {
+                        item(contentType = "date_header") {
                             HistoryDate(section.title, section.songs.size)
                         }
 
@@ -443,7 +452,7 @@ fun HistoryScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp)
                                     .clip(listItemShape(index, section.songs.size, 18.dp))
-                                    .background(colors.secondarySystemGroupedBackground.copy(alpha = 0.94f))
+                                    .background(rowSurface)
                                     .combinedBounceClick(
                                         onClick = {
                                             if (song.id == mediaMetadata?.id) {
@@ -486,7 +495,7 @@ fun HistoryScreen(
                         }
                     }
                     filteredEvents.forEach { (dateAgo, dateEvents) ->
-                        stickyHeader(contentType = "date_header") {
+                        item(contentType = "date_header") {
                             HistoryDate(dateAgoToString(dateAgo), dateEvents.size)
                         }
 
@@ -541,7 +550,7 @@ fun HistoryScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp)
                                     .clip(listItemShape(index, dateEvents.size, 18.dp))
-                                    .background(colors.secondarySystemGroupedBackground.copy(alpha = 0.94f))
+                                    .background(rowSurface)
                                     .combinedBounceClick(
                                         onClick = {
                                             if (inSelectMode) {
@@ -584,7 +593,7 @@ fun HistoryScreen(
 private fun HistoryDate(title: String, count: Int) {
     val colors = IosTheme.colors
     Row(
-        Modifier.fillMaxWidth().background(colors.systemGroupedBackground)
+        Modifier.fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

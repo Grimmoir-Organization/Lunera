@@ -2,10 +2,11 @@
   "description": "Lunera 2.2.0.3 · Appearance and audio preview",
   "image": "",
   "changelog": [
+    {"title":"Navigation","items":["All four tabs stay visible when there is no mini player. During playback, folded tabs no longer respond to invisible taps.","Removed the dark strip behind the bottom controls on custom wallpapers."]},
     {"title":"Player design","items":["Browse all five styles by name or swipe the single preview. Tap Use to apply a style. Previewing leaves your current player unchanged.","The preview uses a still image and simplified backgrounds to reduce rendering work. The playback screen keeps its animations. Square artwork and Full bleed now share one preview."]},
     {"title":"Appearance","items":["Find themes and glass effects together, with player styles and detailed options in a separate group. Theme modes now have labels.","Scroll the full Liquid Glass page to reach advanced settings. Drag to preview blur strength and release to save. More player options now identifies the Clover style correctly."]},
     {"title":"Player & audio","items":["Playback controls are grouped by queue, sound and display, with a description for each switch.","Song transitions shows how the two songs overlap, with a duration from 1 to 12 seconds. Bit-perfect playback shows when crossfade is bypassed."]},
-    {"title":"History","items":["History follows light and dark mode. Song titles sit on neutral panels and date groups show the number of listed tracks.","Search and Shuffle stay above the list. Scrolling no longer moves songs under the title or status bar."]},
-    {"title":"Updates","items":["The update page can now show the smaller patch size for future compatible releases. Older builds may still display the full APK size."]}
+    {"title":"History","items":["History follows light and dark mode. Custom wallpapers now show through a shared glass layer behind the songs and dates.","Search and Shuffle stay above the list. Scrolling no longer moves songs under the title or status bar."]},
+    {"title":"Updates","items":["The update page and prompt label the patch download size when a compatible patch is available. Full APK size appears only for a full download."]}
   ]
 }
