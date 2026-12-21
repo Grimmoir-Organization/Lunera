@@ -132,7 +132,7 @@ fun rememberSettingsActionHandler(navController: NavController): (SettingsAction
 fun SettingsSheetHost(navController: NavController) {
     val close = { SettingsSheets.open = null }
     when (SettingsSheets.open) {
-        SettingsAction.PlayerDesign -> IosPageSheet("Player design", close, drawWallpaper = false) {
+        SettingsAction.PlayerDesign -> IosPageSheet("Player design", close) {
             PlayerDesignSheetContent(onMoreOptions = {
                 close()
                 navController.navigate("settings/appearance/playertheme")

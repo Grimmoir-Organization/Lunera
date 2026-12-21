@@ -72,8 +72,7 @@ fun FoldingTabBar(
 ) {
     // Rebuilt each composition so tab lambdas capture the current selection and colors.
     val scope = FloatingTabBarScopeImpl().apply { content() }
-    // The middle of a folded bar is reserved for the playing track.
-    val isInline = accessory != null && scrollConnection.isInline
+    val isInline = scrollConnection.isInline
     val inSearch = searchMode && searchBarContent != null
 
     val fold = remember { Animatable(if (isInline) 1f else 0f) }

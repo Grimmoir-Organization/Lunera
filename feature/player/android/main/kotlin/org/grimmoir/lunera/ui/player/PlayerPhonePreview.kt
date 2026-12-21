@@ -5,7 +5,6 @@
 
 package org.grimmoir.lunera.ui.player
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,7 +29,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -44,7 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -52,12 +49,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.palette.graphics.Palette
-import coil3.compose.AsyncImage
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -78,7 +79,6 @@ import org.grimmoir.lunera.ui.theme.PlayerSliderColors
 import org.grimmoir.lunera.ui.theme.tiltedGradient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 /** The five player designs a listener picks between; each maps onto existing preferences. */
 enum class PlayerDesign { CARD, VINYL, CLOVER, APPLE_MUSIC, APPLE_MUSIC_V2 }
@@ -157,25 +157,14 @@ fun PlayerPhonePreview(
     }
 }
 
-/** Lays [content] out at a real phone size and scales the drawing down to [width]. */
+/** Lay out the virtual phone at thumbnail density, avoiding full-screen offscreen layers. */
 @Composable
 private fun ScaledScreen(width: Dp, content: @Composable BoxScope.() -> Unit) {
-    Box(
-        Modifier.layout { measurable, _ ->
-            val w = ScreenWidth.roundToPx()
-            val h = ScreenHeight.roundToPx()
-            val scale = width.toPx() / w
-            val placeable = measurable.measure(Constraints.fixed(w, h))
-            layout((w * scale).roundToInt(), (h * scale).roundToInt()) {
-                placeable.placeWithLayer(0, 0) {
-                    scaleX = scale
-                    scaleY = scale
-                    transformOrigin = TransformOrigin(0f, 0f)
-                }
-            }
-        },
-        content = content,
-    )
+    val density = LocalDensity.current
+    val previewDensity = Density(density.density * (width / ScreenWidth), fontScale = 1f)
+    CompositionLocalProvider(LocalDensity provides previewDensity) {
+        Box(Modifier.size(ScreenWidth, ScreenHeight), content = content)
+    }
 }
 
 @Composable
@@ -301,13 +290,9 @@ private fun Artwork(spec: PlayerLookSpec, track: PreviewTrack?, isPlaying: Boole
 
 @Composable
 private fun ArtworkImage(url: String?, modifier: Modifier) {
-    if (url != null) {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current).data(url).size(384, 384).build(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
-        )
+    val cover = LocalPreviewCover.current?.takeIf { it.url == url }
+    if (cover != null) {
+        Image(cover.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
     } else {
         Box(modifier.background(Color(0xFF2C2C2E)), contentAlignment = Alignment.Center) {
             Image(painterResource(R.drawable.music_note), null, Modifier.size(96.dp), colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.4f)))
@@ -521,7 +506,7 @@ fun PlayerBackdropPreview(
 ) {
     val base = AppTheme.colorScheme.surface
     val accent = AppTheme.colorScheme.primary
-    val colors by rememberArtworkColors(artworkUrl)
+    val colors = LocalPreviewCover.current?.colors.orEmpty()
     val a = colors.firstOrNull() ?: accent
     val b = colors.lastOrNull() ?: Color(0xFF403452)
     val shadow = Color(0xFF111118)
@@ -542,19 +527,30 @@ fun PlayerBackdropPreview(
     }
 }
 
-/** Extract a bounded palette off the UI thread for the selected cover. */
+private data class PreviewCover(val url: String, val image: ImageBitmap, val colors: List<Color>)
+private val LocalPreviewCover = compositionLocalOf<PreviewCover?> { null }
+
+/** All phones, layout options and swatches share one decode and palette per track. */
 @Composable
-private fun rememberArtworkColors(url: String?): State<List<Color>> {
-    val context = LocalContext.current
-    return produceState(emptyList(), url) {
-        if (url == null) return@produceState
+fun PreviewArtworkProvider(url: String?, content: @Composable () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val cover by produceState<PreviewCover?>(null, url) {
+        value = null
+        if (url.isNullOrBlank()) return@produceState
         value = withContext(Dispatchers.IO) {
-            val request = ImageRequest.Builder(context).data(url).size(200, 200).allowHardware(false).build()
-            val bitmap = runCatching { context.imageLoader.execute(request) }.getOrNull()?.image?.toBitmap()
-                ?: return@withContext emptyList()
-            val palette = Palette.from(bitmap).maximumColorCount(8).resizeBitmapArea(100 * 100).generate()
-            val fallback = PlayerColorExtractor.NeutralFallbackColor.toArgb()
-            PlayerColorExtractor.extractGradientColors(palette = palette, fallbackColor = fallback)
+            try {
+                val request = ImageRequest.Builder(context).data(url).size(384, 384).allowHardware(false).build()
+                val bitmap = context.imageLoader.execute(request).image?.toBitmap() ?: return@withContext null
+                val palette = Palette.from(bitmap).maximumColorCount(8).resizeBitmapArea(100 * 100).generate()
+                val colors = PlayerColorExtractor.extractGradientColors(palette, PlayerColorExtractor.NeutralFallbackColor.toArgb())
+                PreviewCover(url, bitmap.asImageBitmap(), colors)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Missing or undecodable art uses the music-note fallback.
+                null
+            }
         }
     }
+    CompositionLocalProvider(LocalPreviewCover provides cover, content = content)
 }

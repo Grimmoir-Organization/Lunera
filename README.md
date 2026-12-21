@@ -23,9 +23,10 @@ A **Grimmoir Organization** project.
 
 ### 2.2.0.3 pre-release
 
-To try the [preview](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0.3) on the official 2.2.0.2 build, open **Settings → Software Update**, enable **Include pre-releases**, then choose **Check for updates → Update**. Keep your installed app and data. Build 20119 may show the full size even when it downloads the patch. Confirm build **20121** in **About Lunera** after installation. If you already installed preview build 20120, install the corrected signed APK over it once. Build 20120 checks version names and skips another 2.2.0.3. Do not uninstall.
+To try the [preview](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0.3) on the official 2.2.0.2 build, open **Settings → Software Update**, enable **Include pre-releases**, then choose **Check for updates → Update**. Keep your installed app and data. Build 20119 may show the full size even when it downloads the patch. Confirm build **20122** in **About Lunera** after installation. If you already installed preview build 20120 or 20121, install the corrected signed APK over it once. The updater checks version names and skips another 2.2.0.3. Do not uninstall.
 
-- **Appearance** separates themes and glass effects from player styles. Tap a style or swipe the still preview, then tap **Use** to apply it. The full player retains its animation. **Liquid Glass** includes the advanced controls.
+- **Navigation** folds on scroll with or without playback. Tap the current tab to expand it. Only visible controls receive navigation taps.
+- **Appearance** separates themes and glass effects from player styles. Swipe the original phone carousel or tap a side preview, then tap **Use** to apply the centered style. The full player retains its animation. **Liquid Glass** includes the advanced controls.
 - **Player & audio** groups playback controls by queue, sound and display. **Song transitions** illustrates how the current and next songs overlap.
 - **History** uses the app theme for dates and song rows. Search and Shuffle stay in the header above the list.
 

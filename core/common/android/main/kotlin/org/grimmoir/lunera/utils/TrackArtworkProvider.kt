@@ -24,7 +24,20 @@ class TrackArtworkProvider : ContentProvider() {
         val file = File(directory, "$hash.png")
         if (!file.exists()) {
             val retriever = MediaMetadataRetriever()
-            val art = try { retriever.setDataSource(ctx, source); retriever.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } } catch (_: Exception) { null } finally { retriever.release() }
+            val art = try {
+                retriever.setDataSource(ctx, source)
+                retriever.embeddedPicture?.let { bytes ->
+                    // A downstream Coil size cannot limit the provider's original decode.
+                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                    val edge = maxOf(options.outWidth, options.outHeight)
+                    if (edge <= 0) return@let null
+                    options.inJustDecodeBounds = false
+                    options.inSampleSize = 1
+                    while (edge / options.inSampleSize > 1536) options.inSampleSize *= 2
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                }
+            } catch (_: Exception) { null } finally { retriever.release() }
             val bitmap = art ?: Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply {
                 eraseColor(0xFF303039.toInt())
                 val title = ctx.contentResolver.query(source, arrayOf(android.provider.MediaStore.Audio.Media.TITLE), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }.orEmpty()

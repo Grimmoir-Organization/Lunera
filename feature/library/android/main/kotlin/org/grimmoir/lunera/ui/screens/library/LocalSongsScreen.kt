@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.PaddingValues
+import org.grimmoir.lunera.ui.utils.fadingEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -185,6 +187,9 @@ fun LocalSongsScreen(
 
     val hazeState = remember { HazeState() }
     val pageInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+    // Fade only list pixels into the wallpaper. Leave the last row above the fade.
+    val bottomSpace = maxOf(pageInsets.calculateBottomPadding(), WindowInsets.ime.asPaddingValues().calculateBottomPadding())
+    val fadeDepth = minOf(24.dp, bottomSpace)
     val sideInset = pageInsets.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
 
     // The list reads its order at tap time, not from whatever index a row was composed with, so a sort
@@ -284,7 +289,7 @@ fun LocalSongsScreen(
         Column(Modifier.fillMaxSize().padding(
             start = sideInset, top = top,
             end = pageInsets.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
-            bottom = maxOf(pageInsets.calculateBottomPadding(), WindowInsets.ime.asPaddingValues().calculateBottomPadding()),
+            bottom = bottomSpace - fadeDepth / 2,
         )) {
             if (finding) {
                 LaunchedEffect(Unit) { requester.requestFocus() }
@@ -315,7 +320,10 @@ fun LocalSongsScreen(
             LazyColumn(
                 state = if (finding) resultState else lazyListState,
                 overscrollEffect = null,
-                modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = listAlpha.value }.hazeSource(hazeState),
+                contentPadding = PaddingValues(bottom = fadeDepth),
+                modifier = Modifier.fillMaxWidth().weight(1f)
+                    .then(if (fadeDepth > 0.dp) Modifier.fadingEdge(bottom = fadeDepth) else Modifier)
+                    .graphicsLayer { alpha = listAlpha.value }.hazeSource(hazeState),
             ) {
                 item(key = "header", contentType = "header") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter)) {

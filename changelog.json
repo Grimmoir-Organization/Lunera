@@ -2,8 +2,8 @@
   "description": "Lunera 2.2.0.3 · Appearance and audio preview",
   "image": "",
   "changelog": [
-    {"title":"Navigation","items":["All four tabs stay visible when there is no mini player. During playback, folded tabs no longer respond to invisible taps.","Removed the dark strip behind the bottom controls on custom wallpapers."]},
-    {"title":"Player design","items":["Browse all five styles by name or swipe the single preview. Tap Use to apply a style. Previewing leaves your current player unchanged.","The preview uses a still image and simplified backgrounds to reduce rendering work. The playback screen keeps its animations. Square artwork and Full bleed now share one preview."]},
+    {"title":"Navigation","items":["The bar folds on scroll again, including before playback. Tap the current tab to expand it. Hidden tabs cannot open Playlists or Folders.","Song rows fade into your wallpaper above the floating bar. The final song scrolls fully into view."]},
+    {"title":"Player design","items":["The original swipe carousel, Use button and artwork layout previews are back.","Previews share one cover and palette. Large embedded covers are sampled during decoding and preview phones render at thumbnail size."]},
     {"title":"Appearance","items":["Find themes and glass effects together, with player styles and detailed options in a separate group. Theme modes now have labels.","Scroll the full Liquid Glass page to reach advanced settings. Drag to preview blur strength and release to save. More player options now identifies the Clover style correctly."]},
     {"title":"Player & audio","items":["Playback controls are grouped by queue, sound and display, with a description for each switch.","Song transitions shows how the two songs overlap, with a duration from 1 to 12 seconds. Bit-perfect playback shows when crossfade is bypassed."]},
     {"title":"History","items":["History follows light and dark mode. Custom wallpapers now show through a shared glass layer behind the songs and dates.","Search and Shuffle stay above the list. Scrolling no longer moves songs under the title or status bar."]},
