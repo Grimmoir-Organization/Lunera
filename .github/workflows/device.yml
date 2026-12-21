@@ -1,8 +1,5 @@
 name: Compare Android builds
 on:
-  push:
-    branches: [refactor/project-layout]
-    paths: [.github/workflows/device.yml, tools/device/**]
   workflow_dispatch:
     inputs:
       build_run:
@@ -23,7 +20,7 @@ jobs:
         with:
           name: unsigned-base
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run || '50655651084' }}
+          run-id: ${{ inputs.build_run }}
           path: candidate
       - name: Prepare disposable test builds
         env:

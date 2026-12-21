@@ -227,3 +227,9 @@ app/keystore/
 /release-files/
 *.apk
 *.idsig
+
+# Contributor guides
+!/docs/ARCHITECTURE.md
+!/docs/BUILDING.md
+!/docs/FORKING.md
+!/docs/TESTING.md

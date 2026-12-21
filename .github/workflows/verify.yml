@@ -1,7 +1,10 @@
 name: Verify Android build
 on:
   push:
-    branches: [refactor/project-layout, develop]
+    branches: [develop]
+    paths-ignore: ["**.md", "tools/device/**", ".github/workflows/device.yml"]
+  pull_request:
+    branches: [develop, main]
     paths-ignore: ["**.md", "tools/device/**", ".github/workflows/device.yml"]
 permissions:
   contents: read
@@ -29,4 +32,4 @@ jobs:
             app/build/outputs/apk/universalFoss/release/*.apk
             apksigner.jar
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7

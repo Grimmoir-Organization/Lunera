@@ -41,3 +41,13 @@ The [device workflow](../.github/workflows/device.yml) uses the build run ID fro
 For a local run use a fresh, disposable API 32 emulator with one adb target. Put the two test-signed APKs in a temporary directory as `previous.apk` and `patch.apk`. Run `python3 /path/to/Lunera/tools/device/walkthrough.py` from that directory. The script sets screen size, density and dark mode, creates 36 WAV fixtures under Music, and saves screenshots, accessibility trees and crash logs in `evidence/`. Discard the emulator afterwards.
 
 The walkthrough covers onboarding, three music folders, playback, control positions at the end of the list, duplicate titles, search dismissal, sorting, exclusion and restoration of a folder and a cold restart. It targets the English version of this layout. Review the captures as well as the assertions. Test physical audio output, battery restrictions, background alerts and production-signed upgrades separately.
+
+## Restructure verification, build 20116
+
+The [release build and unit tests](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50655651084) ran on source commit `d8dc5be`. The [API 32 walkthrough](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50723245127) compared the resulting APK with the published 2.1.10.3 release. Both copies used the same temporary signing key.
+
+- The comparison found 767 entries in each APK. The three DEX files, baseline profile and version control metadata differed. All other entries matched, including the manifest, native libraries and packaged resources.
+- Search, Focus, Shuffle and Sort had identical coordinates at the end of the list. Search showed three Echo recordings. Selecting the second changed the playing row. Closing search restored the end of the list.
+- Saving two folders kept the selection screen open. Returning to All Songs showed 24 tracks. Restoring all three folders brought the count back to 36, including after a cold start. Folder details, playlists and history opened. The crash buffer was empty.
+
+This check covers the emulator and the exercised paths. It does not establish physical-device audio fidelity or production signing compatibility.
