@@ -21,7 +21,6 @@ import org.grimmoir.lunera.ui.component.sf
 import org.grimmoir.lunera.ui.component.SymbolIcon
 import android.content.res.Configuration
 import android.os.Build
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -454,70 +453,55 @@ fun ModeCircle(
     }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(CircleShape)
-            .background(fillColor)
-            .then(
-                if (borderWidth > 0.dp) {
-                    Modifier.border(
-                        width = borderWidth,
-                        color = AppTheme.colorScheme.inversePrimary,
-                        shape = CircleShape
-                    )
-                } else {
-                    Modifier
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
                 }
-            )
-            .bounceClick(
-                interactionSource = interactionSource,
-                indication = ripple(),
-                onClick = onClick
-            )
-            .semantics {
-                contentDescription = contentDesc
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        when {
-            isSelected -> {
-                AnimatedVisibility(
-                    visible = isSelected,
-                    enter = fadeIn(animationSpec = tween(300)) + scaleIn(
-                        initialScale = 0.3f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
+                .clip(CircleShape)
+                .background(fillColor)
+                .then(
+                    if (borderWidth > 0.dp) {
+                        Modifier.border(
+                            width = borderWidth,
+                            color = AppTheme.colorScheme.inversePrimary,
+                            shape = CircleShape
                         )
-                    ),
-                    exit = fadeOut(animationSpec = tween(150)) + scaleOut(
-                        targetScale = 0.3f,
-                        animationSpec = tween(150)
-                    )
-                ) {
-                    SymbolIcon(symbol = sf("checkmark"), contentDescription = null, size = 20.dp, tint = AppTheme.colorScheme.inversePrimary)
-                }
-            }
-            else -> {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = modeColorScheme.onSurface,
-                    modifier = Modifier.size(20.dp)
+                    } else {
+                        Modifier
+                    }
                 )
+                .bounceClick(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    onClick = onClick
+                )
+                .semantics {
+                    contentDescription = contentDesc
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                isSelected -> {
+                    SymbolIcon(symbol = sf("checkmark"), contentDescription = null, size = 20.dp, tint = modeColorScheme.onSurface)
+                }
+                else -> {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = modeColorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
-    }
-    Text(when (targetMode) {
-        DarkMode.AUTO -> "System"
-        DarkMode.OFF -> "Light"
-        DarkMode.ON -> "Dark"
-    }, style = AppTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+        Text(when (targetMode) {
+            DarkMode.AUTO -> "System"
+            DarkMode.OFF -> "Light"
+            DarkMode.ON -> "Dark"
+        }, style = AppTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
