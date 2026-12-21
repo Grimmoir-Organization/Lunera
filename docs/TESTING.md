@@ -51,3 +51,9 @@ The [release build and unit tests](https://github.com/Grimmoir-Organization/Lune
 - Saving two folders kept the selection screen open. Returning to All Songs showed 24 tracks. Restoring all three folders brought the count back to 36, including after a cold start. Folder details, playlists and history opened. The crash buffer was empty.
 
 This check covers the emulator and the exercised paths. It does not establish physical-device audio fidelity or production signing compatibility.
+
+## Signed 2.2.0 upgrade
+
+Use [preview.py](../tools/device/preview.py) with a clean API 32 emulator and the signed stable 2.1.10.3 and preview 2.2.0 APKs as `previous.apk` and `patch.apk`. The script replaces the installed package without clearing storage, checks the one-time upgrade dialog and exercises the analytics tabs and release notes. It opens Android's controls, checks for the Close player command while playing and paused, and verifies a subsequent explicit play. It writes test audio and changes the emulator display settings. Use a disposable emulator only.
+
+The [2.2.0 build and unit tests](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50726691980) used app source commit `81ad209`. A [stable reproduction](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50729359064) recorded an uninitialized playback service exception on tapping Close player. The [signed preview walkthrough](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50730276542) repeated that tap while playing and paused, checked that the media session and notification were gone, restarted and played a track. The emulator crash buffer was empty. All nine fixture songs survived installation over 2.1.10.3. All five time ranges, three ranking tabs, the activity grid and the installed notes were exercised.

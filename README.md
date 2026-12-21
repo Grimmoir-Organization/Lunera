@@ -19,6 +19,14 @@ A **Grimmoir Organization** project.
 
 ## Install
 
+**[Lunera 2.2.0 pre-release](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0)** · build 20117. The source on `main` includes this preview. Stable users stay on 2.1.10.3 unless they enable **Include pre-releases** or install the preview manually.
+
+Preview SHA-256 `748b884f74a867f6dae45383e0282759dd4c2a537b417f00cfeed13640241609`
+
+- Open **Settings → Listening Insights** for a listening streak, playback and foreground time, an interactive weekday heatmap and rankings by song, folder or artist. Tap the share button to send the totals without track names.
+- X in Android media controls ends the playback session. Select a song to start a new session.
+- **Software Update → What's new** contains the installed version’s detailed offline notes.
+
 **[Download Lunera 2.1.10.3 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.1.10.3/Lunera-2.1.10.3.apk)** · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.1.10.3) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
 
 The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its package ID is `org.grimmoir.lunera`.
@@ -66,7 +74,7 @@ If you scan Music, Albums and Podcasts and exclude Podcasts from All Songs, the 
 - **History** covers plays across the library. Pausing ends a timed segment. Resuming the same listen continues it without double-counting a play.
 - **Player** supports seeking, repeat, queue management, favourites, lyrics, sleep timer, speed, pitch, transitions and equalizer settings. Android media controls and widgets communicate with the playback service.
 - **Appearance** includes light and dark themes, player layouts, custom media backgrounds and editable collection banners. Images and videos used as backgrounds are local media.
-- **Listening stats** separates time on screen from recorded playback time, which can include background listening. Date filters change the chart and ranked lists.
+- **Listening Insights** uses the local start time of each recorded listen. Choose Today, 7D, 30D, 90D or All. Playback and time in the foreground can overlap. The streak counts consecutive listening days through today or yesterday within the selected period. Top rotation ranks by duration. A song with multiple artists contributes to each artist. Background pairing records the mode at the start of a listen from 2.2.0 onward. Earlier plays have no pairing data.
 
 ## Screenshots
 
@@ -179,13 +187,13 @@ Use the [test plan](docs/TESTING.md) for device checks, APK comparisons and trou
 
 ## Publishing
 
-Use [develop](https://github.com/Grimmoir-Organization/Lunera/tree/develop) for integrated development. The stable branch is `main`. Start short-lived feature and fix branches from develop. Use version tags for releases. The shared `preview/publish` branch holds the publication manifest. See the [release guide](docs/PUBLISHING.md) and [contributor guide](CONTRIBUTING.md).
+Use [develop](https://github.com/Grimmoir-Organization/Lunera/tree/develop) for integrated development. `main` holds the reviewed source. The latest stable GitHub Release can lag a preview on main. Start short-lived feature and fix branches from develop. Use version tags for releases. The shared `preview/publish` branch holds the publication manifest. See the [release guide](docs/PUBLISHING.md) and [contributor guide](CONTRIBUTING.md).
 
-1. Set major, minor, patch, optional revision and a strictly increasing `VERSION_CODE` in [version.properties](version.properties). Version 2.1.10.3 uses 20116. Publish as a pre-release unless the maintainer explicitly approves stable promotion.
-2. Update [changelog.json](changelog.json). Keep the bundled description channel-neutral. Begin with `Lunera 2.1.10.3 ·` for this version and a changelog array of title and items groups. Move the previous summary into [changelogscreen.kt](feature/updates/android/main/kotlin/org/grimmoir/lunera/core/changelog/changelogscreen.kt). Gradle bundles the current file for offline reading.
+1. Set major, minor, patch, optional revision and a strictly increasing `VERSION_CODE` in [version.properties](version.properties). Version 2.2.0 uses 20117. Publish as a pre-release unless the maintainer explicitly approves stable promotion.
+2. Update [changelog.json](changelog.json). Keep the bundled description channel-neutral. Begin with `Lunera 2.2.0 ·` for this version and a changelog array of title and items groups. Retain older summaries in GitHub Releases. Gradle bundles the current file for offline reading.
 3. Use the original 2.x signing identity. Gradle reads `app/keystore/release.keystore` with `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` from environment variables or local properties. Without that file the release build is unsigned. Keep all signing material outside version control.
 4. Inspect the APK under `app/build/outputs/apk/universalFoss/release/`. Run `apksigner verify --verbose --print-certs`, compare the signer to the previous release, check alignment and install over a populated older build. Never distribute a debug or unsigned APK as an update.
-5. Tag the matching commit with a numeric tag such as `v2.1.10.3`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
+5. Tag the matching commit with a numeric tag such as `v2.2.0`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
 6. If a release fails, stop distribution and publish a corrected higher build. Android ordinarily rejects downgrades. Preserve user data before any uninstall.
 
 ## License and credits
