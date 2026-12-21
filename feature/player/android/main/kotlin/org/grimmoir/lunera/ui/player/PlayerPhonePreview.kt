@@ -201,9 +201,9 @@ private fun PlayerScreen(
             .background(if (background == PlayerBackgroundStyle.DEFAULT && !v2) AppTheme.colorScheme.surface else Color.Black),
     ) {
         if (v2OwnBackground) {
-            PlayerBackdropPreview(PlayerBackgroundStyle.GRADIENT, track?.artworkUrl, false, spec, Modifier.fillMaxSize())
+            PlayerBackdropPreview(PlayerBackgroundStyle.GRADIENT, track?.artworkUrl, spec, Modifier.fillMaxSize())
         } else {
-            PlayerBackdropPreview(background, track?.artworkUrl, isPlaying, spec, heroArtwork = !v2, modifier = Modifier.fillMaxSize())
+            PlayerBackdropPreview(background, track?.artworkUrl, spec, heroArtwork = !v2, modifier = Modifier.fillMaxSize())
         }
         if (v2 && hero) HeroArtwork(track?.artworkUrl)
 
@@ -510,19 +510,11 @@ private fun BottomRow(color: Color) {
     }
 }
 
-/**
- * The player's background for [style], drawn from the same parts and constants as the
- * `background` slot in Player.kt.
- *
- * ponytail: mirrors Player.kt's background `when` rather than sharing it, because that block
- * is wired to the live sheet (backdrop capture, canvas video, collapse alpha). If the two
- * drift, extract one composable from Player.kt and call it from both.
- */
+/** Static settings samples avoid running blur and mesh renderers inside a scrolling sheet. */
 @Composable
 fun PlayerBackdropPreview(
     style: PlayerBackgroundStyle,
     artworkUrl: String?,
-    isPlaying: Boolean,
     spec: PlayerLookSpec?,
     modifier: Modifier = Modifier,
     heroArtwork: Boolean = true,

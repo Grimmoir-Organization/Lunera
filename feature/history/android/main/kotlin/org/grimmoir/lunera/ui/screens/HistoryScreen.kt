@@ -4,17 +4,15 @@
  */
 
 package org.grimmoir.lunera.ui.screens
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import org.grimmoir.lunera.ui.ios.compat.LocalContentColor
+import org.grimmoir.lunera.ui.ios.foundation.IosTheme
 import org.grimmoir.lunera.ui.ios.compat.Icon
 import org.grimmoir.lunera.ui.ios.compat.OutlinedTextField as TextField
-import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.unit.sp
-import org.grimmoir.lunera.ui.utils.bounceClick
-import com.composables.sfsymbols.SfSymbols
 import androidx.compose.ui.res.painterResource
 import org.grimmoir.lunera.ui.ios.compat.IconButton as CupertinoIconButton
-import org.grimmoir.lunera.ui.component.liquidGlass
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -27,7 +25,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -50,7 +47,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.toMutableStateList
@@ -67,9 +63,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import org.grimmoir.lunera.ui.utils.rememberHeroZoom
-import org.grimmoir.lunera.ui.utils.heroPullZoom
-import org.grimmoir.lunera.ui.utils.listOverscroll
 import androidx.compose.ui.util.fastForEachReversed
 import androidx.activity.compose.LocalActivity
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -91,12 +84,7 @@ import org.grimmoir.lunera.models.toMediaMetadata
 import org.grimmoir.lunera.playback.queues.ListQueue
 import org.grimmoir.lunera.playback.queues.YouTubeQueue
 import org.grimmoir.lunera.ui.component.ChipsRow
-import org.grimmoir.lunera.ui.component.HideOnScrollFAB
-import org.grimmoir.lunera.ui.component.FrostedTopBar
-import org.grimmoir.lunera.ui.component.LargeScreenTitle
 import org.grimmoir.lunera.ui.component.LocalMenuState
-import org.grimmoir.lunera.ui.component.NavigationTitle
-import org.grimmoir.lunera.ui.component.rememberTitleCollapseProgressState
 import org.grimmoir.lunera.ui.component.SongListItem
 import org.grimmoir.lunera.ui.component.YouTubeListItem
 import org.grimmoir.lunera.ui.component.GlassCircleButton
@@ -105,17 +93,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.draw.clip
-import org.grimmoir.lunera.ui.component.HeroBackground
-import org.grimmoir.lunera.ui.component.rememberHeroTopBlur
-import org.grimmoir.lunera.ui.component.rememberHeroSource
-import org.grimmoir.lunera.ui.component.rememberHeroTint
-import org.grimmoir.lunera.ui.theme.AppleTokens
-import org.grimmoir.lunera.ui.theme.HeroTintedContent
-import org.grimmoir.lunera.ui.component.GlassComponent
-import org.grimmoir.lunera.ui.component.LocalGlassEffectConfig
-import org.grimmoir.lunera.ui.component.isGlassAllowed
 import org.grimmoir.lunera.ui.component.shapes.ContinuousRoundedRectangle
-import org.grimmoir.lunera.ui.component.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.ui.text.style.TextAlign
 import org.grimmoir.lunera.ui.menu.SelectionMediaMetadataMenu
 import org.grimmoir.lunera.ui.menu.SongMenu
@@ -209,7 +187,9 @@ fun HistoryScreen(
     }
 
     val lazyListState = rememberLazyListState()
-    val historyTitleProgress = rememberTitleCollapseProgressState(lazyListState)
+    LaunchedEffect(query.text) {
+        if (lazyListState.firstVisibleItemIndex != 0) lazyListState.scrollToItem(0)
+    }
 
     LaunchedEffect(lazyListState, historySource) {
         snapshotFlow {
@@ -222,60 +202,181 @@ fun HistoryScreen(
         }
     }
 
-    val heroUrl = remember(filteredRemoteContent, filteredEvents) {
-        if (historySource == HistorySource.REMOTE) {
-            filteredRemoteContent?.firstOrNull()?.songs?.firstOrNull()?.thumbnail
+    // A new cover or search result must not change the entire screen's contrast.
+    val colors = IosTheme.colors
+    val onTint = colors.label
+    val chromeShape = ContinuousRoundedRectangle(percent = 50)
+    val canShuffle = if (historySource == HistorySource.REMOTE)
+        filteredRemoteContent?.any { it.songs.isNotEmpty() } == true else allEvents.isNotEmpty()
+    fun shuffleHistory() {
+        if (historySource == HistorySource.REMOTE && filteredRemoteContent != null) {
+            val songs = filteredRemoteContent?.flatMap { it.songs } ?: emptyList()
+            if (songs.isNotEmpty()) {
+                playerConnection.playQueue(
+                    ListQueue(
+                        title = context.getString(R.string.history),
+                        items = songs.map { it.toMediaItem() }.shuffled()
+                    )
+                )
+            }
         } else {
-            filteredEvents.values.firstOrNull()?.firstOrNull()?.song?.song?.thumbnailUrl
+            playerConnection.playQueue(
+                ListQueue(
+                    title = context.getString(R.string.history),
+                    items = allEvents.map { it.song.toMediaItem() }.shuffled()
+                )
+            )
         }
     }
-    val heroSource = rememberHeroSource(
-        staticArt = heroUrl,
-        songs = if (historySource == HistorySource.LOCAL) {
-            allEvents.map { it.song.song.thumbnailUrl to false }
-        } else emptyList()
-    )
-    val tint = rememberHeroTint(heroUrl)
-    val onTint = AppleTokens.onColor(tint)
 
-    val glassConfig = LocalGlassEffectConfig.current
-    val useGlass = glassConfig.isEnabledFor(GlassComponent.NAV_BAR) && isGlassAllowed()
-    val heroBackdrop = rememberLayerBackdrop()
+    CompositionLocalProvider(LocalContentColor provides onTint) {
+        Column(Modifier.fillMaxSize().background(colors.systemGroupedBackground.copy(alpha = 0.36f))) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.systemGroupedBackground.copy(alpha = 0.94f))
+                    .windowInsetsPadding(appTopBarWindowInsets())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (inSelectMode) {
+                    GlassCircleButton(forceFlat = true, applyAdditiveChrome = false, onClick = onExitSelectionMode) {
+                        SymbolIcon(symbol = sf("SFXmark"), contentDescription = null)
+                    }
 
-    val heroZoom = rememberHeroZoom()
+                    Text(
+                        text = pluralStringResource(R.plurals.n_selected, selection.size, selection.size),
+                        style = AppTheme.typography.titleMedium,
+                        color = onTint,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
 
-    HeroBackground(
-        tint = tint,
-        heroSource = heroSource,
-        blurArtwork = true,
-        fullBlur = true,
-        bottomGradient = true,
-        // Progressive top blur: the artwork dissolves under the status bar as it
-        // scrolls up (Haze on 13+, plain scrim below).
-        topBlurProgress = rememberHeroTopBlur(lazyListState),
-        heroScale = heroZoom.scale,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-      HeroTintedContent(tint = tint, backdrop = heroBackdrop) {
-        val chromeShape = ContinuousRoundedRectangle(percent = 50)
-        val hazeState = remember { dev.chrisbanes.haze.HazeState() }
+                    Row(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(chromeShape)
+                            .background(onTint.copy(alpha = 0.08f), chromeShape)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Checkbox(
+                            checked = selection.size == allEvents.size && selection.isNotEmpty(),
+                            onCheckedChange = {
+                                if (selection.size == allEvents.size) {
+                                    selection.clear()
+                                } else {
+                                    selection.clear()
+                                    selection.addAll(allEvents.map { it.event.id })
+                                }
+                            }
+                        )
+                        CupertinoIconButton(
+                            enabled = selection.isNotEmpty(),
+                            onClick = {
+                                menuState.show {
+                                    SelectionMediaMetadataMenu(
+                                        songSelection = selection.mapNotNull { eventId ->
+                                            allEvents.find { it.event.id == eventId }?.song?.toMediaItem()?.metadata
+                                        },
+                                        onDismiss = menuState::dismiss,
+                                        clearAction = onExitSelectionMode,
+                                        currentItems = emptyList()
+                                    )
+                                }
+                            }
+                        ) {
+                            SymbolIcon(symbol = sf("ellipsis"), contentDescription = null)
+                        }
+                    }
+                } else if (isSearching) {
+                    GlassCircleButton(forceFlat = true, applyAdditiveChrome = false,
+                        onClick = {
+                            isSearching = false
+                            query = TextFieldValue()
+                        },
+                    ) {
+                        SymbolIcon(symbol = sf("chevron.left"), contentDescription = "Back", tint = onTint)
+                    }
 
-        Box(Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = {
+                                Text(
+                                    text = stringResource(R.string.search),
+                                    style = AppTheme.typography.titleMedium,
+                                    color = onTint.copy(alpha = 0.6f)
+                                )
+                            },
+                            singleLine = true,
+                            textStyle = AppTheme.typography.titleMedium.copy(color = onTint),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                disabledIndicatorColor = Color.Transparent,
+                                cursorColor = onTint,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                        )
+                    }
+                } else {
+                    GlassCircleButton(forceFlat = true, applyAdditiveChrome = false,
+                        onClick = {
+                            if (isSearching) {
+                                isSearching = false
+                                query = TextFieldValue()
+                            } else {
+                                navController.navigateUp()
+                            }
+                        },
+                        onLongClick = {
+                            if (!isSearching) {
+                                navController.backToMain()
+                            }
+                        }
+                    ) {
+                        SymbolIcon(symbol = sf("chevron.left"), contentDescription = "Back", tint = onTint)
+                    }
+
+                    Text(stringResource(R.string.history),
+                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                        style = AppTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                        color = onTint, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (canShuffle) {
+                        CupertinoIconButton(onClick = ::shuffleHistory) {
+                            Icon(painterResource(R.drawable.shuffle), stringResource(R.string.shuffle),
+                                modifier = Modifier.size(22.dp), tint = onTint)
+                        }
+                    }
+
+                    GlassCircleButton(forceFlat = true, applyAdditiveChrome = false, onClick = { isSearching = true }) {
+                        SymbolIcon(symbol = sf("SFMagnifyingglass"), contentDescription = stringResource(R.string.search), tint = onTint)
+                    }
+                }
+            }
+
             LazyColumn(
                 state = lazyListState,
-                overscrollEffect = heroZoom.listOverscroll(),
-                modifier = Modifier.heroPullZoom(heroZoom).hazeSource(hazeState),
+                overscrollEffect = null,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                     .asPaddingValues(),
             ) {
-                item(key = "history_header") {
-                    LargeScreenTitle(
-                        title = stringResource(R.string.history),
-                        color = onTint,
-                    )
-                }
-
-                item(key = "chips_row") {
+                if (isLoggedIn) item(key = "chips_row") {
                     ChipsRow(
                         chips = if (isLoggedIn) listOf(
                             HistorySource.LOCAL to stringResource(R.string.local_history),
@@ -296,12 +397,7 @@ fun HistoryScreen(
                 if (historySource == HistorySource.REMOTE && isLoggedIn) {
                     filteredRemoteContent?.forEach { section ->
                         stickyHeader(contentType = "date_header") {
-                            NavigationTitle(
-                                title = section.title,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(tint.copy(alpha = 0.8f))
-                            )
+                            HistoryDate(section.title, section.songs.size)
                         }
 
                         // Use song IDs, not list positions, so filtering does not recreate rows.
@@ -340,11 +436,14 @@ fun HistoryScreen(
                                             }
                                         }
                                     ) {
-                                        SymbolIcon(symbol = sf("ellipsis"), contentDescription = null)
+                                        SymbolIcon(symbol = sf("ellipsis"), contentDescription = stringResource(R.string.more_options))
                                     }
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .clip(listItemShape(index, section.songs.size, 18.dp))
+                                    .background(colors.secondarySystemGroupedBackground.copy(alpha = 0.94f))
                                     .combinedBounceClick(
                                         onClick = {
                                             if (song.id == mediaMetadata?.id) {
@@ -379,19 +478,16 @@ fun HistoryScreen(
                                     if (query.text.isBlank()) R.string.no_listening_history
                                     else R.string.no_results_found,
                                 ),
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                                modifier = Modifier.fillMaxWidth().padding(16.dp)
+                                    .background(colors.secondarySystemGroupedBackground, ContinuousRoundedRectangle(18.dp))
+                                    .padding(20.dp),
                                 color = onTint,
                             )
                         }
                     }
                     filteredEvents.forEach { (dateAgo, dateEvents) ->
                         stickyHeader(contentType = "date_header") {
-                            NavigationTitle(
-                                title = dateAgoToString(dateAgo),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(tint.copy(alpha = 0.8f))
-                            )
+                            HistoryDate(dateAgoToString(dateAgo), dateEvents.size)
                         }
 
                         itemsIndexed(
@@ -413,7 +509,8 @@ fun HistoryScreen(
                                 song = event.song,
                                 isActive = event.song.id == mediaMetadata?.id,
                                 isPlaying = isPlaying,
-                                showInLibraryIcon = true,
+                                showInLibraryIcon = false,
+                                subtitleColor = onTint.copy(alpha = 0.72f),
                                 showDownloadIcon = false,
                                 shape = listItemShape(index, dateEvents.size),
                                 flat = true,
@@ -436,12 +533,15 @@ fun HistoryScreen(
                                                 }
                                             }
                                         ) {
-                                            SymbolIcon(symbol = sf("ellipsis"), contentDescription = null)
+                                            SymbolIcon(symbol = sf("ellipsis"), contentDescription = stringResource(R.string.more_options))
                                         }
                                     }
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .clip(listItemShape(index, dateEvents.size, 18.dp))
+                                    .background(colors.secondarySystemGroupedBackground.copy(alpha = 0.94f))
                                     .combinedBounceClick(
                                         onClick = {
                                             if (inSelectMode) {
@@ -476,186 +576,22 @@ fun HistoryScreen(
                 }
             }
 
-            HideOnScrollFAB(
-                visible = if (historySource == HistorySource.REMOTE) {
-                    filteredRemoteContent?.any { it.songs.isNotEmpty() } == true
-                } else {
-                    allEvents.isNotEmpty()
-                },
-                lazyListState = lazyListState,
-                icon = R.drawable.shuffle,
-                onClick = {
-                    if (historySource == HistorySource.REMOTE && filteredRemoteContent != null) {
-                        val songs = filteredRemoteContent?.flatMap { it.songs } ?: emptyList()
-                        if (songs.isNotEmpty()) {
-                            playerConnection.playQueue(
-                                ListQueue(
-                                    title = context.getString(R.string.history),
-                                    items = songs.map { it.toMediaItem() }.shuffled()
-                                )
-                            )
-                        }
-                    } else {
-                        playerConnection.playQueue(
-                            ListQueue(
-                                title = context.getString(R.string.history),
-                                items = allEvents.map { it.song.toMediaItem() }.shuffled()
-                            )
-                        )
-                    }
-                }
-            )
-
-            org.grimmoir.lunera.ui.component.TopFadeBlur(
-                hazeState = hazeState,
-                pageColor = tint,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-            // The large title's stand-in once it has scrolled away. Centred, so
-            // it sits between the chrome row's edge buttons rather than under
-            // them — but the search field takes the centre in those modes.
-            if (!inSelectMode && !isSearching) {
-                FrostedTopBar(
-                    title = stringResource(R.string.history),
-                    titleAlpha = 0f,
-                    titleAlphaProvider = { historyTitleProgress.value },
-                    titleColor = onTint,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(appTopBarWindowInsets())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (inSelectMode) {
-                    GlassCircleButton(onClick = onExitSelectionMode) {
-                        SymbolIcon(symbol = sf("SFXmark"), contentDescription = null)
-                    }
-
-                    Text(
-                        text = pluralStringResource(R.plurals.n_selected, selection.size, selection.size),
-                        style = AppTheme.typography.titleMedium,
-                        color = onTint,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(chromeShape)
-                            .background(onTint.copy(alpha = 0.15f), chromeShape)
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Checkbox(
-                            checked = selection.size == allEvents.size && selection.isNotEmpty(),
-                            onCheckedChange = {
-                                if (selection.size == allEvents.size) {
-                                    selection.clear()
-                                } else {
-                                    selection.clear()
-                                    selection.addAll(allEvents.map { it.event.id })
-                                }
-                            }
-                        )
-                        CupertinoIconButton(
-                            enabled = selection.isNotEmpty(),
-                            onClick = {
-                                menuState.show {
-                                    SelectionMediaMetadataMenu(
-                                        songSelection = selection.mapNotNull { eventId ->
-                                            allEvents.find { it.event.id == eventId }?.song?.toMediaItem()?.metadata
-                                        },
-                                        onDismiss = menuState::dismiss,
-                                        clearAction = onExitSelectionMode,
-                                        currentItems = emptyList()
-                                    )
-                                }
-                            }
-                        ) {
-                            SymbolIcon(symbol = sf("ellipsis"), contentDescription = null)
-                        }
-                    }
-                } else if (isSearching) {
-                    GlassCircleButton(
-                        onClick = {
-                            isSearching = false
-                            query = TextFieldValue()
-                        },
-                    ) {
-                        SymbolIcon(symbol = sf("chevron.left"), contentDescription = null)
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(chromeShape)
-                            .background(onTint.copy(alpha = 0.15f), chromeShape)
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = {
-                                Text(
-                                    text = stringResource(R.string.search),
-                                    style = AppTheme.typography.titleMedium,
-                                    color = onTint.copy(alpha = 0.6f)
-                                )
-                            },
-                            singleLine = true,
-                            textStyle = AppTheme.typography.titleMedium.copy(color = onTint),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                                disabledIndicatorColor = Color.Transparent,
-                                cursorColor = onTint,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                        )
-                    }
-                } else {
-                    GlassCircleButton(
-                        onClick = {
-                            if (isSearching) {
-                                isSearching = false
-                                query = TextFieldValue()
-                            } else {
-                                navController.navigateUp()
-                            }
-                        },
-                        onLongClick = {
-                            if (!isSearching) {
-                                navController.backToMain()
-                            }
-                        }
-                    ) {
-                        SymbolIcon(symbol = sf("chevron.left"), contentDescription = null)
-                    }
-
-                    Spacer(Modifier.weight(1f))
-
-                    GlassCircleButton(onClick = { isSearching = true }) {
-                        SymbolIcon(symbol = sf("SFMagnifyingglass"), contentDescription = null)
-                    }
-                }
-            }
         }
-      }
+    }
+}
+
+@Composable
+private fun HistoryDate(title: String, count: Int) {
+    val colors = IosTheme.colors
+    Row(
+        Modifier.fillMaxWidth().background(colors.systemGroupedBackground)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, modifier = Modifier.weight(1f), color = colors.label,
+            style = IosTheme.typography.headline, fontWeight = FontWeight.SemiBold)
+        Text(count.toString(), color = colors.secondaryLabel, style = IosTheme.typography.footnote,
+            modifier = Modifier.background(colors.systemFill, ContinuousRoundedRectangle(percent = 50))
+                .padding(horizontal = 10.dp, vertical = 3.dp))
     }
 }

@@ -345,7 +345,7 @@ private fun BackgroundPicker(
         items(styles) { style ->
             PickTile(label = backgroundName(style), selected = current == style, onClick = { onPick(style) }) {
                 Box(Modifier.size(width = 76.dp, height = 80.dp)) {
-                    PlayerBackdropPreview(style, artworkUrl, isPlaying = false, spec = spec, heroArtwork = false, modifier = Modifier.fillMaxSize())
+                    PlayerBackdropPreview(style, artworkUrl, spec = spec, heroArtwork = false, modifier = Modifier.fillMaxSize())
                 }
             }
         }
