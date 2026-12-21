@@ -93,6 +93,8 @@ def check_insights():
 
 
 def close_player(mode):
+    shell("wm", "size", "720x2100")
+    time.sleep(2)
     if mode == "paused":
         snap("before-pause")
         tap("^Pause$")
@@ -107,7 +109,7 @@ def close_player(mode):
         tap("^Close player$")
         print("Tapped Android Close player", mode)
     else:
-        touch("swipe", 340, 96, 340, 1420, 600)
+        touch("swipe", 340, 96, 340, 1840, 600)
         time.sleep(2)
         snap(mode + "-expanded")
         tap("^Close player$")
@@ -120,6 +122,8 @@ def close_player(mode):
     Path("evidence/" + mode + "-after.txt").write_text(after)
     assert "Close player" not in after
     assert not re.search(r"\|org\.grimmoir\.lunera\|888\|", shell("cmd", "notification", "list"))
+    shell("wm", "size", "720x1600")
+    time.sleep(2)
     snap(mode + "-library")
 
 
