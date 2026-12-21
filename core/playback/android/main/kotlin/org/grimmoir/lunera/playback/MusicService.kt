@@ -3815,7 +3815,11 @@ class MusicService :
         super.onTaskRemoved(rootIntent)
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = if (luneraSessionReleased || luneraClosing || wasPlaybackClosed()) null else mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
+        if (luneraSessionReleased || luneraClosing || wasPlaybackClosed()) return null
+        if (controllerInfo.connectionHints.getBoolean(android.service.media.MediaBrowserService.BrowserRoot.EXTRA_RECENT)) return null
+        return mediaSession
+    }
 
     /** Catches platform refusal when Media3 starts foreground service from a notification callback. */
     override fun startForegroundService(service: Intent): ComponentName? =

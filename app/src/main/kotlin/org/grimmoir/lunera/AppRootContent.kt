@@ -387,6 +387,7 @@ internal fun AppRootContent(
                 }
             }
 
+            org.grimmoir.lunera.core.updater.UpdateInstallHost()
             org.grimmoir.lunera.core.updater.UpdatePrompt(navController, currentRoute, introVisible)
             val effectiveRoute = currentRoute
 
@@ -1106,7 +1107,7 @@ internal fun AppRootContent(
                         .fillMaxSize()
                         .iosSheetPresentation(playerLayerPresentation, statusBarTop)
                 ) {
-                    if (!showRail && currentRoute?.startsWith("settings/") != true && AppRoutePolicy.showsPlayer(currentRoute)) {
+                    if (!showRail && !isSettingsRoute && AppRoutePolicy.showsPlayer(currentRoute)) {
                         Box(Modifier.fillMaxSize()) {
                             // Apple Music-style progressive scrim
                             if (appleMusicUi && isGlassAllowed()) {

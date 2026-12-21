@@ -99,7 +99,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -158,40 +161,15 @@ fun UpdateScreen(navController: NavHostController) {
 
     val release = status as? LuneraUpdateStatus.Available
     val requested by InstallRequest.version.collectAsStateWithLifecycle()
-    var target by rememberSaveable { mutableStateOf<String?>(null) }
-    var activeId by rememberSaveable { mutableStateOf<String?>(null) }
+    val transfer by UpdateTransfer.request.collectAsStateWithLifecycle()
+    val installing by UpdateTransfer.installing.collectAsStateWithLifecycle()
     var readyId by remember { mutableStateOf<String?>(null) }
-    var waitingForPermission by rememberSaveable { mutableStateOf(false) }
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    var installing by remember { mutableStateOf(false) }
-    val confirmation by SessionInstaller.confirmation.collectAsStateWithLifecycle()
-    val installError by SessionInstaller.error.collectAsStateWithLifecycle()
-    LaunchedEffect(confirmation, lifecycle) {
-        val prompt = confirmation ?: return@LaunchedEffect
-        if (lifecycle == Lifecycle.State.RESUMED && SessionInstaller.confirmation.compareAndSet(prompt, null)) {
-            runCatching { context.startActivity(prompt) }.onFailure {
-                SessionInstaller.error.value = "Couldn’t open Android’s installer. Retry installation."
-            }
-        }
-    }
-    LaunchedEffect(installError) {
-        val message = installError ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        SessionInstaller.error.compareAndSet(message, null)
-    }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        waitingForPermission = false
-        if (!context.packageManager.canRequestPackageInstalls()) {
-            target = null
-            scope.launch { snackbarHostState.showSnackbar("Allow installs from Lunera to continue.") }
-        }
-    }
 
     // Reuse a verified download on retry. A historical success cannot start an install.
-    LaunchedEffect(release?.version, activeId) {
+    LaunchedEffect(release?.version, transfer) {
         val version = release?.version ?: return@LaunchedEffect
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("update_download").collect { jobs ->
-            val id = activeId
+            val id = transfer?.takeIf { it.tag == version }?.id
             val work = if (id != null) jobs.find { it.id.toString() == id }
                 else jobs.find { !it.state.isFinished && "release:$version" in it.tags }
                     ?: jobs.find { it.outputData.getString("version") == version }
@@ -204,66 +182,18 @@ fun UpdateScreen(navController: NavHostController) {
                 work.outputData.getString("version") == version && file?.isFile == true
             downloadedFile = if (isDownloadComplete) file else null
             readyId = if (isDownloadComplete) work.id.toString() else null
-            if (id != null && work.state.isFinished && !isDownloadComplete) {
-                target = null
-                activeId = null
-                if (work.state != WorkInfo.State.CANCELLED) {
-                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.download_failed)) }
-                }
-            }
         }
     }
 
     fun begin(update: LuneraUpdateStatus.Available) {
-        if (target != null || installing) return
-        target = update.version
-        if (isDownloadComplete && downloadedFile?.isFile == true && readyId != null) {
-            activeId = readyId
+        if (transfer != null || installing) return
+        val id = if (isDownloadComplete && downloadedFile?.isFile == true && readyId != null) {
+            requireNotNull(readyId)
         } else {
-            isDownloadComplete = false
-            readyId = null
-            activeId = startUpdateDownload(context, update)
             isDownloading = true
+            startUpdateDownload(context, update)
         }
-    }
-
-    LaunchedEffect(target, activeId, readyId, lifecycle, waitingForPermission, release?.version) {
-        if (!InstallPolicy.canOpen(target, release?.version, activeId, readyId,
-                lifecycle == Lifecycle.State.RESUMED, waitingForPermission)) return@LaunchedEffect
-        try {
-            val file = requireNotNull(downloadedFile).also { check(it.isFile) }
-            val expected = requireNotNull(target)
-            val valid = withContext(Dispatchers.IO) {
-                org.grimmoir.lunera.core.updater.downloadmanager.validUpdate(context, file, expected)
-            }
-            if (!valid) {
-                target = null
-                isDownloadComplete = false
-                readyId = null
-                scope.launch { snackbarHostState.showSnackbar("Update verification failed. Download again.") }
-                return@LaunchedEffect
-            }
-            if (!context.packageManager.canRequestPackageInstalls()) {
-                waitingForPermission = true
-                permission.launch(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${context.packageName}")))
-                return@LaunchedEffect
-            }
-            installing = true
-            try {
-                SessionInstaller.install(context, file)
-                target = null
-            } finally {
-                installing = false
-            }
-            DownloadNotificationManager.cancelNotification()
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            target = null
-            waitingForPermission = false
-            scope.launch { snackbarHostState.showSnackbar("Couldn’t open the installer. Try again.") }
-        }
+        UpdateTransfer.request.value = UserInstall(update.version, id)
     }
 
     fun triggerUpdateCheck() {
@@ -307,19 +237,12 @@ fun UpdateScreen(navController: NavHostController) {
     }
     LaunchedEffect(pending, status) {
         if (status is LuneraUpdateStatus.Checking) return@LaunchedEffect
-        if (target != null && target != release?.version) {
-            target = null
-            activeId = null
-            readyId = null
-            isDownloadComplete = false
-            isDownloading = false
-        }
         val tag = pending ?: return@LaunchedEffect
         pending = null
         if (release != null && release.version == tag) begin(release)
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
         topBar = {
@@ -402,8 +325,7 @@ fun UpdateScreen(navController: NavHostController) {
                                     text = if (installing) "Preparing…" else if (isDownloading) "Cancel · ${(downloadProgress * 100).toInt()}%" else if (isDownloadComplete) "Install" else "Update",
                                     onClick = {
                                         if (isDownloading) {
-                                            target = null
-                                            activeId = null
+                                            UpdateTransfer.request.value = null
                                             WorkManager.getInstance(context).cancelUniqueWork("update_download")
                                             isDownloading = false
                                             downloadProgress = 0f
@@ -412,7 +334,7 @@ fun UpdateScreen(navController: NavHostController) {
                                         }
                                     },
                                     modifier = Modifier.weight(1f),
-                                    enabled = true
+                                    enabled = !installing && (isDownloading || transfer == null)
                                 )
                             }
                         }
@@ -426,206 +348,194 @@ fun UpdateScreen(navController: NavHostController) {
             .statusBarsPadding()
             .widthIn(max = 700.dp)
             .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
+
     ) { padding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            // Give long descriptions a real scroll viewport between the two fixed bars.
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = if (release == null) Arrangement.Center else Arrangement.Top
             ) {
-                item {
-                    val contentModifier = if (status is LuneraUpdateStatus.Available) {
-                        Modifier.fillMaxWidth()
-                    } else {
-                        Modifier.fillParentMaxSize()
+                when (val currentStatus = status) {
+                    is LuneraUpdateStatus.Checking -> {
+                        org.grimmoir.lunera.ui.component.ShimmerBox(
+                            modifier = Modifier
+                                .size(width = 160.dp, height = 64.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        )
                     }
 
-                    Box(
-                        modifier = contentModifier,
-                        contentAlignment = Alignment.Center
-                    ) {
-                        when (val currentStatus = status) {
-                            is LuneraUpdateStatus.Checking -> {
-                                org.grimmoir.lunera.ui.component.ShimmerBox(
-                                    modifier = Modifier
-                                        .size(width = 160.dp, height = 64.dp),
-                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                                )
-                            }
-
-                            is LuneraUpdateStatus.NoUpdate -> {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.deployed_app_update),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(120.dp),
-                                        tint = AppTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.height(24.dp))
-                                    Text(
-                                        text = stringResource(R.string.on_latest_version),
-                                        style = AppTheme.typography.titleLarge,
-                                        color = AppTheme.colorScheme.onSurface,
-                                        textAlign = TextAlign.Center,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.current_version_v, currentStatus.version),
-                                        style = AppTheme.typography.bodyMedium,
-                                        color = AppTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
-
-                            is LuneraUpdateStatus.Error -> {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    SymbolIcon(symbol = sf("exclamationmark.circle"), contentDescription = null, size = 120.dp, tint = AppTheme.colorScheme.error)
-                                    Spacer(modifier = Modifier.height(24.dp))
-                                    Text(
-                                        text = currentStatus.message,
-                                        style = AppTheme.typography.titleLarge,
-                                        color = AppTheme.colorScheme.error,
-                                        textAlign = TextAlign.Center,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            is LuneraUpdateStatus.Available -> {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.Start
-                                ) {
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    Text(
-                                        text = if (currentStatus.preview) "Pre-release" else "Latest stable release",
-                                        fontWeight = FontWeight.Bold, color = AppTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.release_date_v, currentStatus.releaseDate),
-                                        style = AppTheme.typography.bodyMedium,
-                                        color = AppTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (currentStatus.size.isNotBlank()) {
-                                        Text(
-                                            text = stringResource(R.string.update_size_v, currentStatus.size),
-                                            style = AppTheme.typography.bodyMedium,
-                                            color = AppTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(24.dp))
-                                    if (!currentStatus.imageUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = currentStatus.imageUrl,
-                                            contentDescription = null,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(200.dp)
-                                                .clip(RoundedCornerShape(24.dp)),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                        Spacer(modifier = Modifier.height(24.dp))
-                                    }
-                                    if (!currentStatus.description.isNullOrBlank()) {
-                                        val urls = currentStatus.description.extractUrls()
-                                        val annotatedText = buildAnnotatedString {
-                                            append(currentStatus.description.trim())
-                                            urls.forEach { (range, url) ->
-                                                addStringAnnotation("URL", url, range.first, range.last + 1)
-                                                addStyle(
-                                                    SpanStyle(
-                                                        color = AppTheme.colorScheme.primary,
-                                                        textDecoration = TextDecoration.Underline
-                                                    ),
-                                                    range.first,
-                                                    range.last + 1
-                                                )
-                                            }
-                                        }
-
-                                        ClickableText(
-                                            text = annotatedText,
-                                            onClick = { offset ->
-                                                annotatedText.getStringAnnotations("URL", offset, offset).firstOrNull()?.let {
-                                                    ContextCompat.startActivity(context, Intent(Intent.ACTION_VIEW, Uri.parse(it.item)), null)
-                                                }
-                                            },
-                                            style = AppTheme.typography.bodyMedium.copy(
-                                                color = AppTheme.colorScheme.onSurfaceVariant,
-                                                lineHeight = 20.sp
-                                            ),
-                                            modifier = Modifier.padding(bottom = 24.dp)
-                                        )
-                                    }
-                                    if (isDownloading) {
-                                        if (downloadProgress > 0f) {
-                                            androidx.compose.material3.LinearProgressIndicator(
-                                                progress = downloadProgress,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(8.dp)
-                                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
-                                                color = AppTheme.colorScheme.primary,
-                                                trackColor = AppTheme.colorScheme.surfaceContainerHigh
-                                            )
-                                        } else {
-                                            androidx.compose.material3.LinearProgressIndicator(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(8.dp)
-                                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
-                                                color = AppTheme.colorScheme.primary,
-                                                trackColor = AppTheme.colorScheme.surfaceContainerHigh
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(24.dp))
-                                    }
-                                    currentStatus.changelog.forEach { section ->
-                                        if (section.title.isNotBlank()) {
-                                            Text(
-                                                text = section.title,
-                                                style = AppTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
-                                            )
-                                        }
-                                        section.items.forEachIndexed { index, item ->
-                                            val shape = when {
-                                                section.items.size == 1 -> org.grimmoir.lunera.ui.component.detachedItemShape()
-                                                index == 0 -> org.grimmoir.lunera.ui.component.leadingItemShape()
-                                                index == section.items.size - 1 -> org.grimmoir.lunera.ui.component.endItemShape()
-                                                else -> org.grimmoir.lunera.ui.component.middleItemShape()
-                                            }
-                                            org.grimmoir.lunera.ui.component.ChangelogItem(
-                                                text = item,
-                                                shape = shape,
-                                                modifier = Modifier.padding(vertical = 1.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                    }
-                                }
-                            }
-                            else -> {}
+                    is LuneraUpdateStatus.NoUpdate -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.deployed_app_update),
+                                contentDescription = null,
+                                modifier = Modifier.size(120.dp),
+                                tint = AppTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(24.dp))
+                            Text(
+                                text = stringResource(R.string.on_latest_version),
+                                style = AppTheme.typography.titleLarge,
+                                color = AppTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.current_version_v, currentStatus.version),
+                                style = AppTheme.typography.bodyMedium,
+                                color = AppTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
+
+                    is LuneraUpdateStatus.Error -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            SymbolIcon(symbol = sf("exclamationmark.circle"), contentDescription = null, size = 120.dp, tint = AppTheme.colorScheme.error)
+                            Spacer(modifier = Modifier.height(24.dp))
+                            Text(
+                                text = currentStatus.message,
+                                style = AppTheme.typography.titleLarge,
+                                color = AppTheme.colorScheme.error,
+                                textAlign = TextAlign.Center,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    is LuneraUpdateStatus.Available -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.Start
+                        ) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = if (currentStatus.preview) "Pre-release" else "Latest stable release",
+                                fontWeight = FontWeight.Bold, color = AppTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.release_date_v, currentStatus.releaseDate),
+                                style = AppTheme.typography.bodyMedium,
+                                color = AppTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (currentStatus.size.isNotBlank()) {
+                                Text(
+                                    text = stringResource(R.string.update_size_v, currentStatus.size),
+                                    style = AppTheme.typography.bodyMedium,
+                                    color = AppTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(24.dp))
+                            if (!currentStatus.imageUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = currentStatus.imageUrl,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(200.dp)
+                                        .clip(RoundedCornerShape(24.dp)),
+                                    contentScale = ContentScale.Crop
+                                )
+                                Spacer(modifier = Modifier.height(24.dp))
+                            }
+                            if (!currentStatus.description.isNullOrBlank()) {
+                                val urls = currentStatus.description.extractUrls()
+                                val annotatedText = buildAnnotatedString {
+                                    append(currentStatus.description.trim())
+                                    urls.forEach { (range, url) ->
+                                        addStringAnnotation("URL", url, range.first, range.last + 1)
+                                        addStyle(
+                                            SpanStyle(
+                                                color = AppTheme.colorScheme.primary,
+                                                textDecoration = TextDecoration.Underline
+                                            ),
+                                            range.first,
+                                            range.last + 1
+                                        )
+                                    }
+                                }
+
+                                ClickableText(
+                                    text = annotatedText,
+                                    onClick = { offset ->
+                                        annotatedText.getStringAnnotations("URL", offset, offset).firstOrNull()?.let {
+                                            ContextCompat.startActivity(context, Intent(Intent.ACTION_VIEW, Uri.parse(it.item)), null)
+                                        }
+                                    },
+                                    style = AppTheme.typography.bodyMedium.copy(
+                                        color = AppTheme.colorScheme.onSurfaceVariant,
+                                        lineHeight = 20.sp
+                                    ),
+                                    modifier = Modifier.padding(bottom = 24.dp)
+                                )
+                            }
+                            if (isDownloading) {
+                                if (downloadProgress > 0f) {
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = downloadProgress,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(8.dp)
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
+                                        color = AppTheme.colorScheme.primary,
+                                        trackColor = AppTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                } else {
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(8.dp)
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
+                                        color = AppTheme.colorScheme.primary,
+                                        trackColor = AppTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(24.dp))
+                            }
+                            currentStatus.changelog.forEach { section ->
+                                if (section.title.isNotBlank()) {
+                                    Text(
+                                        text = section.title,
+                                        style = AppTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
+                                    )
+                                }
+                                section.items.forEachIndexed { index, item ->
+                                    val shape = when {
+                                        section.items.size == 1 -> org.grimmoir.lunera.ui.component.detachedItemShape()
+                                        index == 0 -> org.grimmoir.lunera.ui.component.leadingItemShape()
+                                        index == section.items.size - 1 -> org.grimmoir.lunera.ui.component.endItemShape()
+                                        else -> org.grimmoir.lunera.ui.component.middleItemShape()
+                                    }
+                                    org.grimmoir.lunera.ui.component.ChangelogItem(
+                                        text = item,
+                                        shape = shape,
+                                        modifier = Modifier.padding(vertical = 1.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
+                        }
+                    }
+                    else -> {}
                 }
             }
         }
     }
 }
-
 
 internal fun startUpdateDownload(context: Context, release: LuneraUpdateStatus.Available): String {
     val request = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
@@ -727,7 +637,7 @@ private fun formatGitHubDate(githubDate: String): String = try {
 
 // Avoid downloading an identical feed at each background check. A cached
 // response is used only when GitHub confirms it still matches the entity tag.
-private fun fetchReleaseFeed(context: Context): JSONArray {
+internal fun fetchReleaseFeed(context: Context): JSONArray {
     val cache = context.getSharedPreferences("release_http_cache", Context.MODE_PRIVATE)
     val snapshot = cache.all
     val tag = snapshot["etag"] as? String
@@ -839,6 +749,7 @@ suspend fun checkForUpdate(
                             val apkSizeInBytes = asset.getLong("size")
                             apkSizeInMB = String.format("%.1f", apkSizeInBytes / (1024.0 * 1024.0))
                             apkDownloadUrl = asset.getString("browser_download_url")
+                            org.grimmoir.lunera.core.updater.downloadmanager.rememberPatch(context, assets, j, tagWithPrefix)
                             break
                         }
                     }
@@ -876,4 +787,91 @@ fun String.extractUrls(): List<Pair<IntRange, String>> {
     }
 
     return urlList
+}
+
+// This token exists only after an explicit tap. Historical jobs and public intents cannot arm it.
+private data class UserInstall(val tag: String, val id: String)
+private object UpdateTransfer {
+    val request = kotlinx.coroutines.flow.MutableStateFlow<UserInstall?>(null)
+    val installing = kotlinx.coroutines.flow.MutableStateFlow(false)
+}
+
+/** Owned by the activity, so navigating away from the offer cannot cancel the handoff. */
+@Composable
+internal fun UpdateInstallHost() {
+    val context = LocalContext.current
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val request by UpdateTransfer.request.collectAsStateWithLifecycle()
+    val confirmation by SessionInstaller.confirmation.collectAsStateWithLifecycle()
+    val error by SessionInstaller.error.collectAsStateWithLifecycle()
+    var waiting by rememberSaveable { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        waiting = false
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            UpdateTransfer.request.value = null
+            SessionInstaller.error.value = "Allow installs from Lunera to continue. The download is saved."
+        }
+    }
+    LaunchedEffect(error, lifecycle) {
+        val message = error ?: return@LaunchedEffect
+        if (lifecycle == Lifecycle.State.RESUMED && SessionInstaller.error.compareAndSet(message, null)) {
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    LaunchedEffect(confirmation, lifecycle) {
+        val prompt = confirmation ?: return@LaunchedEffect
+        if (lifecycle == Lifecycle.State.RESUMED && SessionInstaller.confirmation.compareAndSet(prompt, null)) {
+            runCatching { context.startActivity(prompt) }.onFailure {
+                SessionInstaller.error.value = "Couldn’t open Android’s installer. Retry installation."
+            }
+        }
+    }
+    LaunchedEffect(request, lifecycle, waiting) {
+        val tap = request ?: return@LaunchedEffect
+        if (lifecycle != Lifecycle.State.RESUMED || waiting) return@LaunchedEffect
+        try {
+            val job = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("update_download")
+                .first { jobs -> jobs.any { it.id.toString() == tap.id && it.state.isFinished } }
+                .first { it.id.toString() == tap.id }
+            if (job.state != WorkInfo.State.SUCCEEDED) {
+                if (UpdateTransfer.request.compareAndSet(tap, null) && job.state != WorkInfo.State.CANCELLED) {
+                    SessionInstaller.error.value = context.getString(R.string.download_failed)
+                }
+                return@LaunchedEffect
+            }
+            val data = job.outputData
+            check(InstallPolicy.canOpen(tap.tag, data.getString("version"), tap.id, job.id.toString(),
+                lifecycle == Lifecycle.State.RESUMED, waiting))
+            check(data.getString("installed") == BuildConfig.VERSION_NAME)
+            val file = File(requireNotNull(data.getString("file_path")))
+            check(withContext(Dispatchers.IO) {
+                org.grimmoir.lunera.core.updater.downloadmanager.validUpdate(context, file, tap.tag)
+            })
+            if (UpdateTransfer.request.value != tap || lifecycle != Lifecycle.State.RESUMED) return@LaunchedEffect
+            if (!context.packageManager.canRequestPackageInstalls()) {
+                waiting = true
+                permission.launch(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")))
+                return@LaunchedEffect
+            }
+            // Once claimed, finish writing the verified APK even during activity recreation.
+            if (!UpdateTransfer.request.compareAndSet(tap, null)) return@LaunchedEffect
+            UpdateTransfer.installing.value = true
+            try {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    SessionInstaller.install(context.applicationContext, file)
+                    DownloadNotificationManager.initialize(context.applicationContext)
+                    DownloadNotificationManager.cancelNotification()
+                }
+            } finally {
+                UpdateTransfer.installing.value = false
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            waiting = false
+            UpdateTransfer.request.compareAndSet(tap, null)
+            SessionInstaller.error.value = "Couldn’t prepare the update. Retry in Software Update."
+        }
+    }
 }

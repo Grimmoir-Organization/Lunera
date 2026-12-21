@@ -222,7 +222,7 @@ private fun Pulse(data: Insights, app: Long) {
                 }
             }
         }
-        Note(if (data.plays == 0) "No listening history for this period." else "${data.plays} plays · ${data.tracks} songs")
+        Note(if (data.plays == 0) "No listening history for this period." else if (data.plays == 1) "1 play · 1 song" else "${data.plays} plays · ${data.tracks} " + if (data.tracks == 1) "song" else "songs")
     }
 }
 
@@ -280,7 +280,7 @@ private fun RotationPanel(data: Insights) {
                     contentAlignment = Alignment.Center) { Text((i + 1).toString(), fontWeight = FontWeight.Bold) }
                 Column(Modifier.weight(1f)) {
                     Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(item.detail, "${item.plays} plays", duration(item.ms)).joinToString(" · "),
+                    Text(listOfNotNull(item.detail, if (item.plays == 1) "1 play" else "${item.plays} plays", duration(item.ms)).joinToString(" · "),
                         color = IosTheme.colors.secondaryLabel, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Column(Modifier.width(57.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {

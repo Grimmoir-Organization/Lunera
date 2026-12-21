@@ -28,23 +28,6 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
 
         try {
             require(apkUrl.startsWith("https://github.com/${BuildConfig.RELEASE_REPOSITORY}/releases/download/") && apkUrl.endsWith(".apk"))
-            val url = URL(apkUrl)
-            require(url.protocol.equals("https", ignoreCase = true)) { "APK URL must be https" }
-            val connection = url.openConnection() as HttpURLConnection
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 15000
-            connection.readTimeout = 15000
-            connection.connect()
-
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                DownloadNotificationManager.showDownloadFailed(
-                    version,
-                    context.getString(R.string.server_error, connection.responseCode)
-                )
-                return@withContext Result.failure()
-            }
-
-            val fileLength = connection.contentLength
             val downloadDir = File(
                 context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
                 "lunera_updates"
@@ -55,41 +38,77 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
 
             val downloadFile = File(downloadDir, "$id.part.apk")
 
-            connection.inputStream.use { inputStream ->
-                FileOutputStream(downloadFile).use { outputStream ->
-                    val buffer = ByteArray(8192)
-                    var bytesRead: Int
-                    var totalBytesRead: Long = 0
-                    var reported = 0
-                    var lastPosted = android.os.SystemClock.elapsedRealtime()
-
-                    while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                        if (isStopped) {
-                            if (downloadFile.exists()) {
-                                downloadFile.delete()
-                            }
-                            return@withContext Result.retry()
-                        }
-
-                        outputStream.write(buffer, 0, bytesRead)
-                        totalBytesRead += bytesRead
-
-                        if (fileLength > 0) {
-                            val progress = (totalBytesRead.toFloat() / fileLength.toFloat() * 100).toInt()
-                            if (progress == reported) continue
-                            reported = progress
-                            val now = android.os.SystemClock.elapsedRealtime()
-                            if (progress < 100 && now - lastPosted >= 1000L) {
-                                DownloadNotificationManager.updateDownloadProgress(progress, version)
-                                lastPosted = now
-                            }
-                            setProgress(workDataOf("progress" to progress.toFloat() / 100f))
-                        }
+            val patched = try {
+                var last = -1
+                tryPatch(context, apkUrl, version, downloadFile) { progress ->
+                    if (isStopped) throw kotlinx.coroutines.CancellationException()
+                    if (progress / 5 != last) {
+                        last = progress / 5
+                        setProgressAsync(workDataOf("progress" to progress / 100f))
+                        DownloadNotificationManager.updateDownloadProgress(progress, version)
                     }
-                    outputStream.flush()
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
             }
-            connection.disconnect()
+            if (!patched) {
+                downloadFile.delete()
+                val url = URL(apkUrl)
+                require(url.protocol.equals("https", ignoreCase = true)) { "APK URL must be https" }
+                val connection = url.openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
+                connection.connect()
+
+                if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                    DownloadNotificationManager.showDownloadFailed(
+                        version,
+                        context.getString(R.string.server_error, connection.responseCode)
+                    )
+                    return@withContext Result.failure()
+                }
+
+                val fileLength = connection.contentLength
+                connection.inputStream.use { inputStream ->
+                    FileOutputStream(downloadFile).use { outputStream ->
+                        val buffer = ByteArray(8192)
+                        var bytesRead: Int
+                        var totalBytesRead: Long = 0
+                        var reported = 0
+                        var lastPosted = android.os.SystemClock.elapsedRealtime()
+
+                        while (inputStream.read(buffer).also { bytesRead = it } != -1) {
+                            if (isStopped) {
+                                if (downloadFile.exists()) {
+                                    downloadFile.delete()
+                                }
+                                return@withContext Result.retry()
+                            }
+
+                            outputStream.write(buffer, 0, bytesRead)
+                            totalBytesRead += bytesRead
+
+                            if (fileLength > 0) {
+                                val progress = (totalBytesRead.toFloat() / fileLength.toFloat() * 100).toInt()
+                                if (progress == reported) continue
+                                reported = progress
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (progress < 100 && now - lastPosted >= 1000L) {
+                                    DownloadNotificationManager.updateDownloadProgress(progress, version)
+                                    lastPosted = now
+                                }
+                                setProgress(workDataOf("progress" to progress.toFloat() / 100f))
+                            }
+                        }
+                        outputStream.flush()
+                    }
+                }
+                connection.disconnect()
+
+            }
 
             val valid = validUpdate(context, downloadFile, version)
             if (!valid) {

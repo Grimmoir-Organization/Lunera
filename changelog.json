@@ -1,22 +1,10 @@
 {
-  "description": "Lunera 2.2.0 · Listening Insights and playback controls",
+  "description": "Lunera 2.2.0.1 · Playback and update fixes",
   "image": "",
   "changelog": [
-    {"title": "Listening Insights", "items": [
-      "Open Settings → Listening Insights. Choose Today, 7 days, 30 days, 90 days or all time to compare listening time and time in the app.",
-      "Listening Pulse shows plays, unique songs, your busiest part of the day and consecutive listening days within the selected period.",
-      "Tap a square in the weekly activity grid to see the time spent listening and the top track for that day and time slot."
-    ]},
-    {"title": "Top rotation and backdrops", "items": [
-      "Switch between songs, folders and artists to see the top three by listening time. Each row shows play count, duration and share of listening time.",
-      "See which background mode accompanies the most music. Tracking starts with 2.2.0 and stays on your device.",
-      "Share a text summary of the selected period without including song names or file paths."
-    ]},
-    {"title": "Player controls", "items": [
-      "The X in Android’s media controls stops playback and closes the session. Reconnecting to the app keeps it closed until you choose to play again."
-    ]},
-    {"title": "What’s new", "items": [
-      "This page now shows only the installed version’s detailed notes. They remain available offline under Software Update."
-    ]}
+    {"title":"Android media controls","items":["Close player stops playback and releases the session. Lunera now declines Android’s requests to keep a separate resume card.","Pausing normally still keeps your controls available. Choose a song to start a new session after closing."]},
+    {"title":"Software Update","items":["Scroll through long release notes while the update controls stay within reach. The update prompt also scrolls.","After tapping Update you can return to the library. The download continues and Android can ask for confirmation when Lunera is in the foreground. Tap Cancel to stop the download."]},
+    {"title":"Smaller future downloads","items":["Starting with this build, Lunera can download a smaller patch for a matching installation. It rebuilds the APK locally, verifies it and falls back to the full download when needed.","This update still requires the full APK on older versions."]},
+    {"title":"Appearance","items":["Removed the hidden player’s bottom shadow from Settings. Restored the crescent and music note in the adaptive launcher icon and notification symbol.","Corrected singular play counts in Listening Insights."]}
   ]
 }

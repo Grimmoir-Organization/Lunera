@@ -87,6 +87,9 @@ constructor(
         session: MediaSession,
         controller: MediaSession.ControllerInfo,
     ): MediaSession.ConnectionResult {
+        if (controller.connectionHints.getBoolean(android.service.media.MediaBrowserService.BrowserRoot.EXTRA_RECENT)) {
+            return MediaSession.ConnectionResult.reject()
+        }
         val connectionResult = super.onConnect(session, controller)
         return MediaSession.ConnectionResult.accept(
             connectionResult.availableSessionCommands
@@ -141,7 +144,11 @@ constructor(
         params: MediaLibraryService.LibraryParams?,
     ): ListenableFuture<LibraryResult<MediaItem>> =
         Futures.immediateFuture(
-            LibraryResult.ofItem(
+            // System UI probes the browser root to cache a resume-only card. This
+            // app deliberately does not implement resumption after an explicit X.
+            if (params?.isRecent == true || browser.packageName == "com.android.systemui")
+                LibraryResult.ofError<MediaItem>(SessionError.ERROR_NOT_SUPPORTED)
+            else LibraryResult.ofItem(
                 rootMediaItem(),
                 params.withContentStyleHints(),
             ),

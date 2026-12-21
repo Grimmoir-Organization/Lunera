@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -191,8 +193,11 @@ fun UpdatePrompt(nav: NavHostController, route: String?, introVisible: Boolean) 
         text = {
             androidx.compose.material3.Text(buildString {
                 append(ReminderPolicy.label(release.preview) + " · " + release.size + " MB")
-                release.changelog.flatMap { it.items }.take(3).forEach { append("\n\n• " + it.take(120)) }
-            }, maxLines = 12, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                release.changelog.forEach { section ->
+                    append("\n\n" + section.title)
+                    section.items.forEach { append("\n• " + it) }
+                }
+            }, modifier = Modifier.verticalScroll(rememberScrollState()))
         },
         dismissButton = { androidx.compose.material3.TextButton(onClick = later) {
             androidx.compose.material3.Text("Later")
