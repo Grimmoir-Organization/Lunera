@@ -111,11 +111,14 @@ def close_player(mode):
     else:
         touch("swipe", 340, 96, 340, 1840, 600)
         time.sleep(2)
-        snap(mode + "-expanded")
-        tap("^Close player$")
+        # Android 12L's animated seek bar prevents an idle UiAutomator dump.
+        # The expanded fourth action is centered at (540, 1632) on this AVD.
+        assert "Close player" in state
+        Path("evidence/" + mode + "-expanded.png").write_bytes(adb("exec-out", "screencap", "-p"))
+        touch("tap", 540, 1632)
         print("Tapped notification Close player", mode)
     time.sleep(3)
-    snap(mode + "-closed")
+    Path("evidence/" + mode + "-closed.png").write_bytes(adb("exec-out", "screencap", "-p"))
     shell("cmd", "statusbar", "collapse")
     time.sleep(2)
     after = shell("dumpsys", "media_session")
