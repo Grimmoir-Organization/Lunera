@@ -1,0 +1,24 @@
+name: Verify patch reconstruction
+on:
+  push:
+    branches: [preview/publish]
+    paths: [make_patch.py, VerifyPatch.kt, ApkPatch.kt, .github/workflows/patch-check.yml]
+permissions:
+  contents: read
+jobs:
+  roundtrip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the Android patch decoder against signed Lunera releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          kotlinc ApkPatch.kt VerifyPatch.kt -include-runtime -d verify.jar
+          for ver in 2.1.10.3 2.2.0; do
+            gh release download "v$ver" --pattern "Lunera-$ver.apk"
+          done
+          python3 make_patch.py Lunera-2.1.10.3.apk Lunera-2.2.0.apk test.lpatch
+          java -jar verify.jar Lunera-2.1.10.3.apk Lunera-2.2.0.apk test.lpatch
