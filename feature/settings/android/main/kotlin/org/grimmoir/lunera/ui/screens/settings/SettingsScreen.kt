@@ -92,7 +92,7 @@ private val updateLink = SettingsLink("Software Update", R.drawable.network_upda
 
 /** The root, grouped the way the categories are read: what you hear, what you see, your stuff, help. */
 private val toolsLinks = listOf(
-    SettingsLink("Listening & app usage", R.drawable.history, { systemGray }, SettingsAction.Route("settings/usage")),
+    SettingsLink("Listening Insights", R.drawable.history, { systemGray }, SettingsAction.Route("settings/usage")),
     SettingsLink("Backup & restore", R.drawable.backup, { systemGray }, SettingsAction.Route("settings/backup"), keywords = "import export data"),
     SettingsLink("Notifications", R.drawable.info, { systemGray }, SettingsAction.Route("settings/notifications")),
 )

@@ -9,7 +9,6 @@ import android.provider.Settings
 import android.content.Intent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontFamily
 import org.grimmoir.lunera.core.updater.*
 
 import androidx.compose.foundation.background
@@ -19,8 +18,13 @@ import androidx.compose.ui.unit.sp
 import org.grimmoir.lunera.ui.ios.foundation.IosTheme
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import kotlin.math.roundToInt
 import org.grimmoir.lunera.ui.ios.compat.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -58,110 +62,90 @@ internal object UsageClock {
     }
 }
 
-private fun duration(ms: Long): String {
-    val seconds = ms / 1000
-    return "%02d:%02d:%02d".format(java.util.Locale.ROOT, seconds / 3600, seconds / 60 % 60, seconds % 60)
+private fun duration(ms: Long): String = when {
+    ms >= 3600000 -> "${ms / 3600000}h ${ms / 60000 % 60}m"
+    ms >= 60000 -> "${ms / 60000}m"
+    ms > 0 -> "${(ms / 1000).coerceAtLeast(1)}s"
+    else -> "0m"
 }
 
-private fun counted(n: Int, unit: String) = "$n $unit" + if (n == 1) "" else "s"
-private data class UsageSummary(
-    val time: String, val plays: Int, val tracks: Int,
-    val songs: List<Pair<String, Int>>, val artists: List<Pair<String, Int>>,
-    val folders: List<Pair<String, Int>>, val recent: List<Pair<String, Long>>,
-)
+private val periods = listOf(7, 30, 90, 0, 1)
+private val periodNames = listOf("7D", "30D", "90D", "All", "Today")
+private val weekdays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+private val slots = listOf("AM", "Noon", "Eve", "Night")
+private val slotHours = listOf("6 am–noon", "noon–5 pm", "5–9 pm", "9 pm–6 am")
+private val rotationNames = listOf("Songs", "Folders", "Artists")
+private fun percent(part: Long, total: Long) = (100.0 * part / total.coerceAtLeast(1)).roundToInt()
 
 @Composable
 internal fun UsagePage(nav: NavController) {
     val c = LocalContext.current
     val db = LocalDatabase.current.get()
-    val days = listOf(1, 7, 30, 0)
-    var range by remember { mutableIntStateOf(7) }
+    var period by rememberSaveable { mutableIntStateOf(1) }
     var reset by remember { mutableStateOf(false) }
-    var app by remember(range) { mutableStateOf("00:00:00") }
-    var summary by remember(range) { mutableStateOf<UsageSummary?>(null) }
-    LaunchedEffect(range, reset) {
+    var since by remember { mutableLongStateOf(UsageClock.prefs(c).getLong("since", 0L)) }
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    var app by remember(period, since) { mutableLongStateOf(0L) }
+    val range = periods[period]
+    LaunchedEffect(range, since) {
         while (isActive) {
             UsageClock.flush(c)
-            val today = LocalDate.now()
-            app = duration(UsageClock.prefs(c).all.entries.sumOf { (key, v) ->
-                if (key != "since" && (range == 0 || key > today.minusDays(range.toLong()).toString())) v as? Long ?: 0L else 0L
-            })
+            today = LocalDate.now()
+            val first = if (range == 0) "" else today.minusDays(range - 1L).toString()
+            app = UsageClock.prefs(c).all.entries.sumOf { (key, value) ->
+                if (key >= first && key <= today.toString()) value as? Long ?: 0L else 0L
+            }
             delay(15000)
         }
     }
-    LaunchedEffect(db, range, reset) {
-        val since = UsageClock.prefs(c).getLong("since", 0L)
+    var summary by remember(range, since, today) { mutableStateOf<Insights?>(null) }
+    LaunchedEffect(db, range, since, today) {
+        val date = today
         combine(db.events(), LocalFolderIndex.updates) { all, folders ->
-            val today = LocalDate.now()
-            val rows = all.filter { it.event.id > since && it.event.playTime > 0 && (range == 0 || it.event.timestamp.toLocalDate() > today.minusDays(range.toLong())) }
-            val folder = buildMap { folders.forEach { f -> f.songIds.forEach { put(it, f.name) } } }
-            val byDay = rows.groupBy { it.event.timestamp.toLocalDate() }
-            val first = if (range == 0) byDay.keys.minOrNull() ?: today else today.minusDays(range - 1L)
-            val span = (today.toEpochDay() - first.toEpochDay() + 1).coerceAtLeast(1)
-            val bins = if (range == 1) 24 else minOf(30L, span).toInt()
-            val totals = LongArray(bins)
-            for (r in rows) {
-                val time = r.event.timestamp
-                val index = if (range == 1) time.hour else
-                    ((time.toLocalDate().toEpochDay() - first.toEpochDay()) * bins / span).toInt()
-                totals[index.coerceIn(0, bins - 1)] += r.event.playTime
+            val index = folders.flatMap { folder -> folder.songIds.map { it to folder } }.toMap()
+            val backdrops = c.getSharedPreferences("listening_backdrops", 0)
+            val rows = all.filter { it.event.id > since && it.event.playTime > 0 }.map { row ->
+                val event = row.event
+                val folder = index[event.songId]
+                Listen(event.songId, row.song.title, event.timestamp, event.playTime, folder?.path, folder?.name,
+                    row.song.artists.map { it.name }.filter {
+                        it.isNotBlank() && !it.equals("<unknown>", true) && !it.equals("Unknown artist", true)
+                    }, backdrops.getString(event.id.toString(), null))
             }
-            val chart = totals.mapIndexed { i, value ->
-                val start = first.plusDays((i * span + bins - 1) / bins)
-                val label = when (range) {
-                    1 -> "%02d:00".format(i)
-                    7 -> start.format(java.time.format.DateTimeFormatter.ofPattern("EEE"))
-                    else -> start.format(java.time.format.DateTimeFormatter.ofPattern(if (span > 365) "MMM yy" else "d MMM"))
-                }
-                label to value
-            }
-            fun ranked(names: List<String>) = names.groupingBy { it }.eachCount().entries
-                .sortedByDescending { it.value }.take(3).map { it.key to it.value }
-            UsageSummary(duration(rows.sumOf { it.event.playTime }), rows.size,
-                rows.distinctBy { it.event.songId }.size,
-                rows.groupBy { it.event.songId }.values.sortedByDescending { it.size }.take(3)
-                    .map { it.first().song.title to it.size },
-                ranked(rows.flatMap { r -> r.song.artists.map { it.name } }
-                    .filter { it.isNotBlank() && !it.equals("<unknown>", true) && !it.equals("Unknown artist", true) }),
-                ranked(rows.mapNotNull { folder[it.event.songId] }),
-                chart)
+            insights(rows, date, range)
         }.flowOn(Dispatchers.Default).collect { summary = it }
     }
-    UtilityPage(nav, "Listening stats") {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            days.forEach { n -> FilterChip(selected = range == n, onClick = { range = n },
-                label = { Text(when(n) { 0 -> "All time"; 1 -> "Today"; else -> "$n days" }, fontSize = 14.sp) },
-                modifier = Modifier.heightIn(min = 48.dp)) }
-        }
+    UtilityPage(nav, "Listening Insights") {
         val data = summary
-        if (data == null) {
-            Note("Loading listening history…")
-        } else {
-            Panel("Listening time", R.drawable.graphic_eq) {
-                Text(data.time, fontSize = 32.sp, lineHeight = 38.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatIcon(R.drawable.play)
-                    Note(counted(data.plays, "play"))
-                    Spacer(Modifier.width(4.dp))
-                    StatIcon(R.drawable.music_note)
-                    Note(counted(data.tracks, "song"))
-                }
-                if (data.plays == 0) Note("No listening history for this period.")
-                else ListeningChart(data.recent, range)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatIcon(R.drawable.history)
-                    Text("Time in app", Modifier.weight(1f), fontSize = 14.sp)
-                    Text(app, fontSize = 16.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Offline · From your listening history", Modifier.weight(1f), fontSize = 13.sp,
+                color = IosTheme.colors.secondaryLabel)
+            if (data != null) IconButton(onClick = {
+                val message = "Lunera · ${periodNames[period]}\n${duration(data.ms)} of music · ${data.plays} plays · ${data.tracks} songs"
+                c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, message)
+                }, "Share listening insights"))
+            }) {
+                androidx.compose.material3.Icon(painterResource(R.drawable.ios_share), "Share listening insights",
+                    Modifier.size(22.dp), tint = IosTheme.tint)
+            }
+        }
+        Choices(periodNames, period) { period = it }
+        if (data == null) Note("Loading listening history…") else {
+            Pulse(data, app)
+            ActivityMap(data)
+            RotationPanel(data)
+            InsightCard("Top backdrop pairing") {
+                val pair = data.backdrop
+                if (pair == null) Note("Play music with Lunera 2.2 or later to see your most used background.")
+                else {
+                    Text(pair.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Note("${percent(pair.ms, data.pairedTime)}% of tracked listening · ${duration(pair.ms)}")
                 }
             }
-            Ranking("Top songs", R.drawable.music_note, data.songs)
-            Ranking("Top artists", R.drawable.artist, data.artists)
-            Ranking("Top folders", R.drawable.lunera_folder_outline, data.folders)
         }
         TextButton(onClick = { reset = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            StatIcon(R.drawable.restore)
-            Spacer(Modifier.width(8.dp))
             Text("Reset statistics")
         }
     }
@@ -169,61 +153,144 @@ internal fun UsagePage(nav: NavController) {
     if (reset) AlertDialog(onDismissRequest = { reset = false }, title = { Text("Reset statistics?") },
         text = { Text("History and playlists will be kept.") },
         confirmButton = { TextButton(onClick = { scope.launch {
-            val last = db.latestEvent().first()?.event?.id ?: 0
+            val last = db.latestEvent().first()?.event?.id ?: 0L
             UsageClock.prefs(c).edit().clear().putLong("since", last).apply()
+            c.getSharedPreferences("listening_backdrops", 0).edit().clear().apply()
             UsageClock.start()
+            since = last
+            app = 0L
             reset = false
         } }) { Text("Reset") } }, dismissButton = { TextButton(onClick = { reset = false }) { Text("Cancel") } })
 }
 
 @Composable
-private fun StatIcon(icon: Int) {
-    androidx.compose.material3.Icon(painterResource(icon), null, Modifier.size(18.dp), tint = IosTheme.tint)
+private fun Choices(labels: List<String>, selected: Int, choose: (Int) -> Unit) {
+    val colors = IosTheme.colors
+    Row(Modifier.fillMaxWidth().background(colors.label.copy(.07f), CircleShape).padding(3.dp)) {
+        labels.forEachIndexed { index, name ->
+            val active = selected == index
+            Box(Modifier.weight(1f).clip(CircleShape)
+                .background(if (active) IosTheme.tint.copy(.2f) else Color.Transparent)
+                .selectable(active, role = Role.Tab, onClick = { choose(index) })
+                .heightIn(min = 42.dp).padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                Text(name, fontSize = 14.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    color = if (active) colors.label else colors.secondaryLabel)
+            }
+        }
+    }
 }
 
 @Composable
-private fun ListeningChart(values: List<Pair<String, Long>>, range: Int) {
-    val peak = values.maxOf { it.second }.coerceAtLeast(1L)
-    val grid = IosTheme.colors.label.copy(.12f)
-    val radius = RoundedCornerShape(5.dp)
-    Row(Modifier.fillMaxWidth().height(112.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.End) {
-            val scale = when {
-                peak >= 3_600_000 -> 3_600_000L to "h"
-                peak >= 60_000 -> 60_000L to "m"
-                else -> 1000L to "s"
-            }
-            for (fraction in listOf(1f, .5f, 0f)) {
-                val n = peak * fraction / scale.first
-                val label = if (fraction == 0f) "0" else if (n < .1f) "<0.1" + scale.second
-                    else "%.1f".format(java.util.Locale.ROOT, n).removeSuffix(".0") + scale.second
-                Text(label, fontSize = 11.sp, color = IosTheme.colors.label.copy(.8f))
+private fun InsightCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    val colors = IosTheme.colors
+    val shape = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(colors.secondarySystemGroupedBackground.copy(.88f))
+        .border(1.dp, colors.label.copy(.12f), shape).padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title.uppercase(java.util.Locale.ROOT), Modifier.semantics { heading() },
+            fontSize = 13.sp, letterSpacing = .6.sp, fontWeight = FontWeight.SemiBold, color = colors.secondaryLabel)
+        content()
+    }
+}
+
+@Composable
+private fun Pulse(data: Insights, app: Long) {
+    val green = Color(0xFF39C987)
+    val gold = Color(0xFFF2AC45)
+    InsightCard("Listening pulse") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(duration(data.ms), Modifier.weight(1f), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
+            data.peak?.let {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(listOf("Early bird", "Midday", "Evening", "Night owl")[it],
+                        Modifier.background(IosTheme.tint.copy(.16f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${data.streak}-day streak", fontSize = 13.sp)
+                }
             }
         }
-        Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 7.dp)) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                repeat(3) { Spacer(Modifier.fillMaxWidth().height(1.dp).background(grid)) }
+        Row(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(IosTheme.colors.label.copy(.08f)),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (data.ms > 0) Spacer(Modifier.weight(data.ms.toFloat()).fillMaxHeight().background(green, CircleShape))
+            if (app > 0) Spacer(Modifier.weight(app.toFloat()).fillMaxHeight().background(gold, CircleShape))
+        }
+        Row(Modifier.fillMaxWidth()) {
+            listOf(green to "Audio · ${duration(data.ms)}", gold to "App open · ${duration(app)}").forEach { (color, label) ->
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.size(8.dp).background(color, CircleShape))
+                    Text(label, Modifier.padding(start = 5.dp), fontSize = 12.sp)
+                }
             }
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
-                for ((label, ms) in values) {
-                    Box(Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = "$label, ${duration(ms)}" },
-                        contentAlignment = Alignment.BottomCenter) {
-                        if (ms > 0) Box(Modifier.widthIn(max = 26.dp).fillMaxWidth(.72f)
-                            .fillMaxHeight((ms.toFloat() / peak).coerceIn(.03f, 1f))
-                            .background(IosTheme.tint.copy(if (ms == peak) 1f else .66f), radius))
+        }
+        Note(if (data.plays == 0) "No listening history for this period." else "${data.plays} plays · ${data.tracks} songs")
+    }
+}
+
+@Composable
+private fun ActivityMap(data: Insights) {
+    var selected by remember(data.cells) { mutableIntStateOf(data.cells.indices.maxByOrNull { data.cells[it].ms } ?: 0) }
+    val max = data.cells.maxOf { it.ms }.coerceAtLeast(1)
+    val colors = IosTheme.colors
+    val tint = IosTheme.tint
+    InsightCard("Time-of-day activity") {
+        Row(Modifier.fillMaxWidth()) {
+            Spacer(Modifier.width(40.dp))
+            weekdays.forEach { Text(it, Modifier.weight(1f), fontSize = 11.sp, textAlign = TextAlign.Center) }
+        }
+        Column {
+            slots.forEachIndexed { row, name ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.width(40.dp), color = colors.secondaryLabel, fontSize = 12.sp)
+                    repeat(7) { col ->
+                        val index = row * 7 + col
+                        val cell = data.cells[index]
+                        val shape = RoundedCornerShape(7.dp)
+                        Box(Modifier.weight(1f).height(39.dp)
+                            .semantics { contentDescription = "${weekdays[col]} $name, ${duration(cell.ms)}" }
+                            .selectable(selected == index, onClick = { selected = index }).padding(2.dp)
+                            .background(if (cell.ms == 0L) colors.label.copy(.06f)
+                                else tint.copy(.17f + .75f * cell.ms.toFloat() / max), shape)
+                            .border(if (selected == index) 2.dp else 1.dp,
+                                if (selected == index) colors.label else colors.label.copy(.1f), shape))
                     }
                 }
             }
         }
+        val cell = data.cells[selected]
+        Column(Modifier.fillMaxWidth().background(colors.label.copy(.06f), RoundedCornerShape(12.dp)).padding(10.dp)) {
+            Text("${weekdays[selected % 7]} · ${slotHours[selected / 7]} · ${duration(cell.ms)}",
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(cell.track?.let { "Top track · $it" } ?: "No plays in this time slot", fontSize = 13.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.secondaryLabel)
+        }
     }
-    val ticks = when {
-        range == 1 -> listOf(0, 6, 12, 18, 23)
-        range == 7 -> (0..6).toList()
-        else -> listOf(0, values.size / 2, values.lastIndex).distinct()
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        ticks.forEach { Text(values[it].first, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center) }
+}
+
+@Composable
+private fun RotationPanel(data: Insights) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    InsightCard("Top rotation") {
+        Choices(rotationNames, tab) { tab = it }
+        val ranking = data.rotation[tab]
+        if (ranking.isEmpty()) Note("No ${rotationNames[tab].lowercase()} recorded in this period.")
+        ranking.forEachIndexed { i, item ->
+            Row(Modifier.fillMaxWidth().background(IosTheme.colors.label.copy(.055f), RoundedCornerShape(14.dp))
+                .padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Box(Modifier.size(30.dp).background(IosTheme.tint.copy(.16f), RoundedCornerShape(9.dp)),
+                    contentAlignment = Alignment.Center) { Text((i + 1).toString(), fontWeight = FontWeight.Bold) }
+                Column(Modifier.weight(1f)) {
+                    Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(item.detail, "${item.plays} plays", duration(item.ms)).joinToString(" · "),
+                        color = IosTheme.colors.secondaryLabel, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Column(Modifier.width(57.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${percent(item.ms, data.ms)}%", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Box(Modifier.fillMaxWidth().height(5.dp).background(IosTheme.colors.label.copy(.12f), CircleShape)) {
+                        Spacer(Modifier.fillMaxWidth(item.ms.toFloat() / data.ms).fillMaxHeight().background(IosTheme.tint, CircleShape))
+                    }
+                }
+            }
+        }
     }
 }
 

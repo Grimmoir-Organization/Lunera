@@ -496,7 +496,7 @@ internal fun AppRootContent(
             )
 
             LaunchedEffect(playerConnection) {
-                if (playerMediaMetadata == null) playerConnection?.service?.restoreLuneraQueue(userInitiated = true)
+                if (playerMediaMetadata == null) playerConnection?.service?.restoreLuneraQueue()
             }
             // Both ends of the mini-to-full morph are recorded into GraphicsLayers
             // owned here, above both the player and the nav bar the pill docks into --

@@ -70,13 +70,14 @@ constructor(
     val downloadUtil: DownloadUtil,
 ) : MediaLibrarySession.Callback {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    lateinit var service: MusicService
+    var onClosePlayer: (MediaSession) -> Unit = {}
     var toggleLike: () -> Unit = {}
     var toggleStartRadio: () -> Unit = {}
     var toggleLibrary: () -> Unit = {}
 
     fun release() {
         scope.cancel()
+        onClosePlayer = {}
         toggleLike = {}
         toggleStartRadio = {}
         toggleLibrary = {}
@@ -101,7 +102,7 @@ constructor(
     }
 
     override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
-        if (playerCommand == androidx.media3.common.Player.COMMAND_STOP) android.os.Handler(android.os.Looper.getMainLooper()).post { service.closeLuneraPlayback() }
+        if (playerCommand == androidx.media3.common.Player.COMMAND_STOP) onClosePlayer(session)
         return SessionResult.RESULT_SUCCESS
     }
     override fun onCustomCommand(
@@ -112,8 +113,8 @@ constructor(
     ): ListenableFuture<SessionResult> {
         when (customCommand.customAction) {
             "LUNERA_CLOSE" -> {
-                // Acknowledge the remote button before releasing its session connection.
-                android.os.Handler(android.os.Looper.getMainLooper()).post { service.closeLuneraPlayback() }
+                // Stop now. MusicService releases the session on the next main-loop turn.
+                onClosePlayer(session)
             }
             MediaSessionConstants.ACTION_TOGGLE_LIKE -> toggleLike()
 

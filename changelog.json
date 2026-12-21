@@ -1,8 +1,22 @@
 {
-  "description": "Lunera 2.1.10.3 · Corrected preview (20116)",
+  "description": "Lunera 2.2.0 · Listening Insights and playback controls",
   "image": "",
   "changelog": [
-    {"title":"Library","items":["Focus and Shuffle float above the player again. Navigation folds as you scroll.","Search shows all matches. Close it to return to your place."]},
-    {"title":"Folders in All Songs","items":["Tap Done at the bottom to apply folder choices without leaving the screen or restarting Lunera."]}
+    {"title": "Listening Insights", "items": [
+      "Open Settings → Listening Insights. Choose Today, 7 days, 30 days, 90 days or all time to compare listening time and time in the app.",
+      "Listening Pulse shows plays, unique songs, your busiest part of the day and consecutive listening days within the selected period.",
+      "Tap a square in the weekly activity grid to see the time spent listening and the top track for that day and time slot."
+    ]},
+    {"title": "Top rotation and backdrops", "items": [
+      "Switch between songs, folders and artists to see the top three by listening time. Each row shows play count, duration and share of listening time.",
+      "See which background mode accompanies the most music. Tracking starts with 2.2.0 and stays on your device.",
+      "Share a text summary of the selected period without including song names or file paths."
+    ]},
+    {"title": "Player controls", "items": [
+      "The X in Android’s media controls stops playback and closes the session. Reconnecting to the app keeps it closed until you choose to play again."
+    ]},
+    {"title": "What’s new", "items": [
+      "This page now shows only the installed version’s detailed notes. They remain available offline under Software Update."
+    ]}
   ]
 }

@@ -264,6 +264,10 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.ObjectInputStream
+import org.grimmoir.lunera.constants.HomeBackgroundEnabledKey
+import org.grimmoir.lunera.constants.HomeBackgroundPathKey
+import org.grimmoir.lunera.constants.HomeBackgroundIsVideoKey
+import org.grimmoir.lunera.constants.LibraryBackgroundModeKey
 import java.time.LocalDateTime
 import javax.inject.Inject
 import kotlin.coroutines.coroutineContext
@@ -377,12 +381,20 @@ class MusicService :
 
     // Only accessed inside Room's serial transaction executor.
     private var activeListenId = -1L
+    private var currentBackdrop: String? = null
     private val listens = LocalListenTracker(
         start = { id ->
             val started = LocalDateTime.now()
+            val backdrop = currentBackdrop
             database.transaction {
                 activeListenId = try {
-                    startLocalListen(Event(songId = id, timestamp = started, playTime = 0L))
+                    startLocalListen(Event(songId = id, timestamp = started, playTime = 0L)).also { row ->
+                        // Store only the mode, never the user's image, filename or path.
+                        if (row > 0 && backdrop != null) {
+                            this@MusicService.getSharedPreferences("listening_backdrops", 0)
+                                .edit().putString(row.toString(), backdrop).apply()
+                        }
+                    }
                 } catch (_: SQLException) {
                     -1L // The scanner may have removed the track during playback.
                 }
@@ -620,7 +632,9 @@ class MusicService :
     private fun wasPlaybackClosed() = getSharedPreferences("lunera", 0).getBoolean("playback_closed", false)
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        if (luneraNotificationVisible && !luneraClosing) super.onUpdateNotification(session, startInForegroundRequired)
+        if (luneraNotificationVisible && !luneraClosing && !luneraSessionReleased &&
+            session === mediaSession && player.mediaItemCount > 0
+        ) super.onUpdateNotification(session, startInForegroundRequired)
     }
 
     private var luneraLastItems: List<MediaItem> = emptyList()
@@ -634,7 +648,7 @@ class MusicService :
         }
     }
     fun restoreLuneraQueue(userInitiated: Boolean = false) {
-        if (player.mediaItemCount > 0 || luneraClosing && !userInitiated) return
+        if (player.mediaItemCount > 0 || (!userInitiated && (luneraClosing || wasPlaybackClosed()))) return
         val generation = queueRequestVersion
         if (userInitiated) markPlaybackClosed(false)
         scope.launch {
@@ -672,8 +686,8 @@ class MusicService :
     private var luneraInternalController: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
     fun resumeLuneraPlayback() {
         markPlaybackClosed(false)
-        if (luneraSessionReleased) initializeMediaSession()
         luneraClosing = false
+        if (luneraSessionReleased) initializeMediaSession()
         luneraNotificationVisible = true
         if (player.mediaItemCount > 0) {
             when (player.playbackState) {
@@ -696,13 +710,20 @@ class MusicService :
             }
         }
     }
+    // Media3 acknowledges the command before the connection is released. Ignore a stale
+    // controller if a newer session has already replaced it.
+    fun requestPlayerClose(session: MediaSession) {
+        if (session !== mediaSession || luneraClosing) return
+        closeLuneraPlayback()
+    }
+
     fun closeLuneraPlayback() {
-        if (luneraClosing || !isRunning || !playerInitialized.value) return
+        if (luneraClosing || luneraSessionReleased || !playerInitialized.value) return
         listens.update(null, false, false, android.os.SystemClock.elapsedRealtime())
         markPlaybackClosed(true)
         ++queueRequestVersion // Invalidate any queue/restore request already waiting on I/O.
         sleepTimer.clear()
-        luneraLastItems = player.mediaItems
+        luneraLastItems = player.mediaItems.toList()
         luneraLastIndex = player.currentMediaItemIndex.coerceAtLeast(0)
         luneraLastPosition = player.currentPosition
 
@@ -732,10 +753,12 @@ class MusicService :
         luneraInternalController = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         getSystemService(android.app.NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        notificationUpdater.updateWidgetUI(false)
+        val closingSession = mediaSession
         // Let Media3 receive the empty timeline / IDLE events before detaching its listener.
         // Releasing in the same callback can leave System UI holding the previous media state.
         android.os.Handler(mainLooper).post {
-            if (!isRunning || !luneraClosing) return@post // An explicit Play superseded this close.
+            if (!isRunning || !luneraClosing || mediaSession !== closingSession) return@post // An explicit Play superseded this close.
             if (!luneraSessionReleased) {
                 luneraSessionReleased = true
                 if (isSessionAdded(mediaSession)) removeSession(mediaSession)
@@ -743,6 +766,12 @@ class MusicService :
             }
             stopForeground(STOP_FOREGROUND_REMOVE)
             getSystemService(android.app.NotificationManager::class.java).cancel(NOTIFICATION_ID)
+            // Cancel late Media3 artwork/notification updates only for this closed session.
+            android.os.Handler(mainLooper).postDelayed({
+                if (isRunning && luneraClosing && mediaSession === closingSession) {
+                    getSystemService(android.app.NotificationManager::class.java).cancel(NOTIFICATION_ID)
+                }
+            }, 500L)
             stopSelf()
         }
     }
@@ -809,6 +838,13 @@ class MusicService :
         // Keep the transition-path pref snapshot warm (see cached* fields).
         scope.launch {
             dataStore.data.collect { prefs ->
+                currentBackdrop = when {
+                    prefs[HomeBackgroundEnabledKey] == true && !prefs[HomeBackgroundPathKey].isNullOrEmpty() ->
+                        if (prefs[HomeBackgroundIsVideoKey] == true) "Custom video" else "Custom photo"
+                    prefs[LibraryBackgroundModeKey] == "THUMBNAIL_BLUR" -> "Album artwork"
+                    prefs[LibraryBackgroundModeKey] == "THEME" -> "Theme color"
+                    else -> "Plain background"
+                }
                 cachedRepeatMode = prefs[RepeatModeKey] ?: REPEAT_MODE_OFF
                 cachedAutoLoadMore = prefs[AutoLoadMoreKey] ?: true
                 cachedDisableLoadMoreWhenRepeatAll = prefs[DisableLoadMoreWhenRepeatAllKey] ?: false
@@ -828,7 +864,7 @@ class MusicService :
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         audioResources.setupAudioFocusRequest()
 
-        initializeMediaSession()
+        if (wasPlaybackClosed()) luneraSessionReleased = true else initializeMediaSession()
 
         connectivityManager = getSystemService()!!
         connectivityObserver = NetworkConnectivityObserver(this)
@@ -1349,6 +1385,7 @@ class MusicService :
     private fun initializeMediaSession() {
         luneraSessionReleased = false
         mediaLibrarySessionCallback.apply {
+            onClosePlayer = ::requestPlayerClose
             toggleLike = ::toggleLike
             toggleStartRadio = ::toggleStartRadio
             toggleLibrary = ::toggleLibrary
@@ -1371,6 +1408,7 @@ class MusicService :
             player.shuffleModeEnabled = dataStore.get(ShuffleModeKey, false)
         }
 
+        notificationUpdater.updateNotification()
         val sessionToken = SessionToken(this, ComponentName(this, MusicService::class.java))
         val controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
         luneraInternalController = controllerFuture
@@ -2066,6 +2104,7 @@ class MusicService :
             return
         }
 
+        if (!playWhenReady && wasPlaybackClosed()) return
         if (playWhenReady) markPlaybackClosed(false)
         luneraClosing = false
         if (luneraSessionReleased) initializeMediaSession()
