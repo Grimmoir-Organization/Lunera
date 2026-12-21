@@ -22,7 +22,7 @@ jobs:
           echo '566efa519894de8046e55a075101c8d263d13a3c23a6137c91d5b67871a44d94  previous.apk' | sha256sum -c -
           gh release download v2.2.0.3 -R "$GITHUB_REPOSITORY" -p Lunera-2.2.0.3.apk
           mv Lunera-2.2.0.3.apk previous.apk.first
-          echo 'a160e3e65b5e02b49ccab40ddf44395a391dde973236b2e37dbdc176499bcd01  previous.apk.first' | sha256sum -c -
+          echo '18bbf76ccd12d35e532c8b20a9c35b90321db67a1bcdb2eaaf2d6209293ddf01  previous.apk.first' | sha256sum -c -
           if test -f check.json; then
             jq -er '.parts[]' check.json >parts
             while read -r part; do
@@ -45,6 +45,10 @@ jobs:
           if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
           ffmpeg -loglevel error -f lavfi -i 'testsrc2=size=2400x2400:rate=1' -frames:v 1 cover.jpg
           ffmpeg -loglevel error -f lavfi -i 'sine=frequency=220:duration=540' -i cover.jpg -map 0:a -map 1:v -c:a libmp3lame -b:a 64k -c:v copy -id3v2_version 3 -metadata title=Track04 -metadata artist=Lunera -metadata album=Test -disposition:v attached_pic sample.mp3
+          for blob in 150a3148bf15f2dd6cb08322611bbaffb2ddd54a e8c529e4a01e1cf84a4d63f6d5b29c7d32464f57; do
+            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$blob" --jq .content | base64 -d >>wall.png
+          done
+          echo "78fba13628b536145f24b52f842e183faae18769736fb6f17f87c01e4502a919  wall.png" | sha256sum -c -
           sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
