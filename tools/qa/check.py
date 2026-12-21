@@ -33,8 +33,7 @@ def run():
     assert hits("Check for updates")
     time.sleep(12)
     snap("handoff")
-    print("Foreground after leaving",shell("dumpsys","activity","activities").split("mResumedActivity:")[-1][:150])
-    assert any(p in shell("dumpsys","window","windows").split("mCurrentFocus=")[-1][:200] for p in ("settings","packageinstaller","permissioncontroller"))
+    assert hits("Install unknown apps") and hits("Allow from this source") and hits("Lunera Debug")
 Path("evidence").mkdir(exist_ok=True)
 try:
     run()
