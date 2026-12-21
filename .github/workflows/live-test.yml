@@ -21,6 +21,8 @@ jobs:
           mv Lunera-2.2.0.2.apk previous.apk
           echo '566efa519894de8046e55a075101c8d263d13a3c23a6137c91d5b67871a44d94  previous.apk' | sha256sum -c -
           jq -er .sha256 preview.json >expected
+          curl -fsS -D - "https://api.github.com/repos/$GITHUB_REPOSITORY/releases" -o feed.json | grep -Ei "^(HTTP/|x-ratelimit-)"
+          jq -e 'any(.[]; .tag_name=="v2.2.0.3" and .prerelease)' feed.json
           sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
