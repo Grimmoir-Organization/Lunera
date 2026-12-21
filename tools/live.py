@@ -1,4 +1,4 @@
-"""Exercise the actual GitHub updater from 2.2.0.1 on a disposable Android 12L device."""
+"""Exercise the actual GitHub updater from 2.2.0.2 on a disposable Android 12L device."""
 from pathlib import Path
 from walkthrough import adb, back, hits, launch, shell, snap, tap, touch, time
 from preview import populate, PACKAGE
@@ -25,6 +25,8 @@ def run():
     check("settings")
     tap("^Software Update$")
     snap("updates")
+    tap("^Include pre-releases$")
+    snap("previews-enabled")
     tap("^Check for updates$")
     time.sleep(6)
     snap("offer")
@@ -35,13 +37,13 @@ def run():
             tap("^Check for update$")
         time.sleep(9)
         snap("retry"+str(i))
-    assert hits("2.2.0.2") and hits("^Update$")
+    assert hits("2.2.0.3") and hits("^Update$")
     start=received()
     tap("^Update$")
     for i in range(24):
         time.sleep(3)
         package = shell("dumpsys","package",PACKAGE)
-        if "versionCode=20119" in package:
+        if "versionCode=20120" in package:
             break
         snap("install"+str(i))
         if hits("Allow from this source") and hits("Lunera"):
@@ -51,7 +53,7 @@ def run():
             tap("^Update$|^Install$")
     total = received() - start
     print("Device received bytes during upgrade",total)
-    assert "versionCode=20119" in shell("dumpsys","package",PACKAGE)
+    assert "versionCode=20120" in shell("dumpsys","package",PACKAGE)
     path=shell("pm","path",PACKAGE).strip().removeprefix("package:")
     actual=shell("sha256sum",path).split()[0]
     print("Installed APK digest",actual)

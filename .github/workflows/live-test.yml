@@ -1,4 +1,4 @@
-name: Test stable download using the installed updater
+name: Test preview download using the installed updater
 on:
   push:
     branches: [preview/publish]
@@ -17,10 +17,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v2.2.0.1 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.1.apk'
-          mv Lunera-2.2.0.1.apk previous.apk
-          echo '6ee12e8e5a411053ad82f3acbd68b511496e508b005cced32b339b139dd17d4d  previous.apk' | sha256sum -c -
-          jq -er .sha256 stable.json >expected
+          gh release download v2.2.0.2 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.2.apk'
+          mv Lunera-2.2.0.2.apk previous.apk
+          echo '566efa519894de8046e55a075101c8d263d13a3c23a6137c91d5b67871a44d94  previous.apk' | sha256sum -c -
+          jq -er .sha256 preview.json >expected
           sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
