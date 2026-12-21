@@ -45,3 +45,11 @@ jobs:
           jq -r '.changelog[] | "## " + .title, (.items[] | "- " + .), ""' changelog.json >notes.md
           echo "SHA-256 $digest" >>notes.md
           gh release create "v$version" "$apk" changelog.json --prerelease --latest=false --target "$target" --title "Lunera $version Preview" --notes-file notes.md
+          gh api "repos/$GH_REPO/releases/tags/v$version" >published.json
+          jq -e --arg apk "$apk" --arg sha "sha256:$digest" '
+            .prerelease and (.draft | not) and
+            any(.assets[]; .name == $apk and .state == "uploaded" and .digest == $sha) and
+            any(.assets[]; .name == "changelog.json" and .state == "uploaded")
+          ' published.json
+          jq '{tag_name,prerelease,html_url,assets:[.assets[]|{name,digest,size}]}' published.json
+          gh api "repos/$GH_REPO/releases/latest" --jq '"Latest stable: " + .tag_name'
