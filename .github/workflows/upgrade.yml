@@ -20,6 +20,9 @@ jobs:
           gh release download v2.2.0.2 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.2.apk'
           mv Lunera-2.2.0.2.apk previous.apk
           echo '566efa519894de8046e55a075101c8d263d13a3c23a6137c91d5b67871a44d94  previous.apk' | sha256sum -c -
+          gh release download v2.2.0.3 -R "$GITHUB_REPOSITORY" -p Lunera-2.2.0.3.apk
+          mv Lunera-2.2.0.3.apk previous.apk.first
+          echo 'a160e3e65b5e02b49ccab40ddf44395a391dde973236b2e37dbdc176499bcd01  previous.apk.first' | sha256sum -c -
           if test -f check.json; then
             jq -er '.parts[]' check.json >parts
             while read -r part; do
@@ -37,6 +40,7 @@ jobs:
             cmp reconstructed.apk patch.apk
             mv reconstructed.apk patch.apk
             sha256sum *.lpatch
+            mv previous.apk.first previous.apk
           fi
           if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
           ffmpeg -loglevel error -f lavfi -i 'testsrc2=size=2400x2400:rate=1' -frames:v 1 cover.jpg
@@ -51,7 +55,7 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
-          script: bash tools/device/check.sh
+          script: python3 -u tools/device/shade.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

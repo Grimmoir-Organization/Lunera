@@ -67,7 +67,44 @@ jobs:
             assets+=("$patch")
             echo "The .lpatch file is for automatic updates only. For manual installation, use the APK." >>notes.md
           fi
-          gh release create "v$version" "${assets[@]}" --prerelease --latest=false --target "$target" --title "Lunera $version Preview" --notes-file notes.md
+          if [[ "$version" == 2.2.0.3 && "$code" == 20121 ]]; then
+            tag="v$version"
+            api="repos/$GH_REPO/releases"
+            oldref=091d92e3038a687d5765068360c6eb088f41464a
+            test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$oldref"
+            test "$(gh api "repos/$GH_REPO/contents/check.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -er .sha256)" = "$digest"
+            gh api "$api/tags/$tag" >prior.json
+            jq -e '.prerelease and (.immutable | not) and (.assets|length==3) and any(.assets[]; .digest=="sha256:a160e3e65b5e02b49ccab40ddf44395a391dde973236b2e37dbdc176499bcd01")' prior.json
+            printf '\nBuild **20121** replaces preview build 20120. If you already installed 2.2.0.3, install the signed APK over it without uninstalling. The first preview skips updates with the same version name.\n\nFrom 2.2.0.2, enable pre-releases in Software Update. Its older prompt shows the full size, but the compatible patch is **%.1f MB**.\n' "$(awk -v bytes="$(stat -c%s "$patch")" 'BEGIN {print bytes/1000000}')" >>notes.md
+            # Stage all three files and check their hashes before changing public download names.
+            declare -A previous staged
+            for file in "${assets[@]}"; do
+              previous[$file]=$(jq -er --arg n "$file" '.assets[]|select(.name==$n)|.id' prior.json)
+              cp "$file" "$file.pending"
+              gh release upload "$tag" "$file.pending" --clobber
+              staged[$file]=$(gh api "$api/tags/$tag" | jq -er --arg n "$file.pending" --arg d "sha256:$(sha256sum "$file" | cut -d ' ' -f1)" '.assets[]|select(.name==$n and .digest==$d)|.id')
+            done
+            rename_asset() { gh api --method PATCH "$api/assets/$1" -f name="$2" --silent; }
+            rollback_assets() {
+              for file in "${assets[@]}"; do
+                rename_asset "${staged[$file]}" "$file.pending" || true
+                rename_asset "${previous[$file]}" "$file" || true
+              done
+            }
+            trap rollback_assets ERR
+            for file in "${assets[@]}"; do
+              rename_asset "${previous[$file]}" "$file.previous"
+              rename_asset "${staged[$file]}" "$file"
+            done
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$target" -F force=false --silent
+            trap - ERR
+            gh release edit "$tag" --title "Lunera $version Preview (20121)" --notes-file notes.md --prerelease --latest=false
+            for file in "${assets[@]}"; do
+              gh api --method DELETE "$api/assets/${previous[$file]}" --silent
+            done
+          else
+            gh release create "v$version" "${assets[@]}" --prerelease --latest=false --target "$target" --title "Lunera $version Preview" --notes-file notes.md
+          fi
           gh api "repos/$GH_REPO/releases/tags/v$version" >published.json
           jq -e --arg apk "$apk" --arg sha "sha256:$digest" '
             .prerelease and (.draft | not) and
