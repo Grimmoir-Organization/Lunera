@@ -82,3 +82,9 @@ The [release build and unit tests](https://github.com/Grimmoir-Organization/Lune
 The [signed Android 12L walkthrough](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50842789455) reconstructed build 20120 from 20119, checked the APK bytes and upgraded a populated library. It exercised all five player designs during playback with 2400 × 2400 artwork, applied Vinyl and Apple Music v2, switched layouts, reopened the sheet, visited the glass and playback settings and checked the saved crossfade duration. History was checked in light and dark mode and filtered by title.
 
 No ANR or crash was logged during the walkthrough. The emulator still reported slow frames. Repeat with a custom wallpaper and multiple days of history on a physical phone, and capture an Android bug report if the preview stops responding.
+
+### 2.2.0.3 stable build 20122
+
+The [Android build and unit tests](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50888301929) used the [tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.2.0.3). The [signed Android 12L walkthrough](https://github.com/Grimmoir-Organization/Lunera/actions/runs/50893229793) reconstructed the signed APK byte for byte from the 2.2.0.2 base and a 17,915,016-byte patch. Installing the reconstructed APK over preview build 20121 retained all 28 test songs.
+
+The walkthrough checked the folded bar with and without playback, tapped both hidden tab positions, opened Player design four times with large artwork, browsed five designs, switched layouts and checked the last song and History. Android logged no crash or ANR. The emulator reported slow frames. Physical-device performance remains unverified.

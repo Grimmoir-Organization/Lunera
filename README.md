@@ -8,7 +8,7 @@
 
 Your songs, folders, lyrics and playback controls in one place.
 
-<a href="https://github.com/Grimmoir-Organization/Lunera/releases/latest"><img src="https://img.shields.io/badge/Stable-2.2.0.2-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
+<a href="https://github.com/Grimmoir-Organization/Lunera/releases/latest"><img src="https://img.shields.io/badge/Stable-2.2.0.3-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL_v3.0-24292F?style=for-the-badge" alt="GPL v3.0"></a>
 
 A **Grimmoir Organization** project.
@@ -19,11 +19,9 @@ A **Grimmoir Organization** project.
 
 ## Install
 
-**[Download Lunera 2.2.0.2 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.2.0.2/Lunera-2.2.0.2.apk)** · Stable build 20119 · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0.2) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
+**[Download Lunera 2.2.0.3 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.2.0.3/Lunera-2.2.0.3.apk)** · Stable build 20122 · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0.3) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
 
-### 2.2.0.3 pre-release
-
-To try the [preview](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0.3) on the official 2.2.0.2 build, open **Settings → Software Update**, enable **Include pre-releases**, then choose **Check for updates → Update**. Keep your installed app and data. Build 20119 may show the full size even when it downloads the patch. Confirm build **20122** in **About Lunera** after installation. If you already installed preview build 20120 or 20121, install the corrected signed APK over it once. The updater checks version names and skips another 2.2.0.3. Do not uninstall.
+### What's new in 2.2.0.3
 
 - **Navigation** folds on scroll with or without playback. Tap the current tab to expand it. Only visible controls receive navigation taps.
 - **Appearance** separates themes and glass effects from player styles. Swipe the original phone carousel or tap a side preview, then tap **Use** to apply the centered style. The full player retains its animation. **Liquid Glass** includes the advanced controls.
@@ -32,9 +30,11 @@ To try the [preview](https://github.com/Grimmoir-Organization/Lunera/releases/ta
 
 ### Stable installation
 
-**Testing the patch from 2.2.0.1?** Keep the official APK installed. Open **Settings → Software Update → Check for updates** and tap **Update**. You can leave the page during the download. Android may ask you to confirm installation. Afterward, check **Settings → About Lunera** for version **2.2.0.2** and build **20119**.
+- **From 2.2.0.2** — Open **Settings → Software Update → Check for updates** and tap **Update**. The matching patch is 17.9 MB, about 80% smaller than the 89.6 MB APK. The 2.2.0.2 screen may show the full size. You can leave the page during the download.
+- **Already on 2.2.0.3 build 20122** — You have the stable APK. Check for updates once online to refresh the release label.
+- **On preview build 20120 or 20121** — Install the signed APK above over your existing app. The updater skips identical version names. Keep the app installed to preserve your data.
 
-The matching patch is about 17.6 MB, roughly 80% smaller than the 89.6 MB APK. The older update screen shows the full APK size even when it downloads the smaller file. Lunera reconstructs the signed APK on the device, checks its size, SHA-256, package, version and signer, and falls back to the full download if needed. Leave enough space for the complete APK. The `.lpatch` asset is only for the updater. For a manual install or an older version, use the APK.
+Lunera reconstructs the signed APK on the device, checks its size, SHA-256, package, version and signer, and falls back to the full download if needed. Leave enough space for the complete APK. The `.lpatch` asset is only for the updater. Confirm build **20122** in **Settings → About Lunera**.
 
 The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its package ID is `org.grimmoir.lunera`.
 
@@ -53,10 +53,10 @@ The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its packag
 <details>
 <summary>Verify the stable APK</summary>
 
-Build **20119** · 89,565,951 bytes · [Tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.2.0.2)
+Build **20122** · 89,565,951 bytes · [Tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.2.0.3)
 
 ```text
-APK SHA-256       566efa519894de8046e55a075101c8d263d13a3c23a6137c91d5b67871a44d94
+APK SHA-256       a9382f0eab1898483edc14b13638460d0aab8b5b9a8ce9ca6fb89c16c9913b66
 Signer SHA-256    54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640
 ```
 
@@ -193,11 +193,11 @@ Use the [test plan](docs/TESTING.md) for device checks, APK comparisons and trou
 
 Use [develop](https://github.com/Grimmoir-Organization/Lunera/tree/develop) for integrated development. `main` holds the reviewed source. The latest stable GitHub Release can lag a preview on main. Start short-lived feature and fix branches from develop. Use version tags for releases. The shared `preview/publish` branch holds the publication manifest. See the [release guide](docs/PUBLISHING.md) and [contributor guide](CONTRIBUTING.md).
 
-1. Set major, minor, patch, optional revision and a strictly increasing `VERSION_CODE` in [version.properties](version.properties). Version 2.2.0.2 uses 20119. Publish as a pre-release unless the maintainer explicitly approves stable promotion.
-2. Update [changelog.json](changelog.json). Begin the bundled description with `Lunera 2.2.0.2 ·` for this version and a changelog array of title and items groups. Retain older summaries in GitHub Releases. Gradle bundles the current file for offline reading.
+1. Set major, minor, patch, optional revision and a strictly increasing `VERSION_CODE` in [version.properties](version.properties). Version 2.2.0.3 uses 20122. Publish as a pre-release unless the maintainer explicitly approves stable promotion.
+2. Update [changelog.json](changelog.json). Begin the bundled description with `Lunera 2.2.0.3 ·` for this version and a changelog array of title and items groups. Retain older summaries in GitHub Releases. Gradle bundles the current file for offline reading.
 3. Use the original 2.x signing identity. Gradle reads `app/keystore/release.keystore` with `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` from environment variables or local properties. Without that file the release build is unsigned. Keep all signing material outside version control.
 4. Inspect the APK under `app/build/outputs/apk/universalFoss/release/`. Run `apksigner verify --verbose --print-certs`, compare the signer to the previous release, check alignment and install over a populated older build. Never distribute a debug or unsigned APK as an update.
-5. Tag the matching commit with a numeric tag such as `v2.2.0.2`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
+5. Tag the matching commit with a numeric tag such as `v2.2.0.3`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
 6. If a release fails, stop distribution and publish a corrected higher build. Android ordinarily rejects downgrades. Preserve user data before any uninstall.
 
 ## License and credits
