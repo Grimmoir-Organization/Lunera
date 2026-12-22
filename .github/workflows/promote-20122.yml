@@ -1,0 +1,69 @@
+name: Promote tested Lunera 2.2.0.3 build 20122
+on:
+  push:
+    branches: [preview/publish]
+    paths: [.github/workflows/promote-20122.yml]
+permissions:
+  contents: write
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify and promote existing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          tag=v2.2.0.3
+          apk=Lunera-2.2.0.3.apk
+          patch=Lunera-2.2.0.2-to-2.2.0.3.lpatch
+          sha=a9382f0eab1898483edc14b13638460d0aab8b5b9a8ce9ca6fb89c16c9913b66
+          delta=605715ebf29895362b86a104ce70f80461e8b17137ecdd8f55390f8e4b5dd211
+          test "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" = 1141538aafffb6ccb2a4f589d6a462a9355e7b1a
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = cd85ae00a910b287b6b148b39f8dd5879c746a40
+          gh api "$api/releases/tags/$tag" >before.json
+          jq -e '.prerelease and (.draft|not)' before.json
+          test "$(gh api "$api/releases/latest" --jq .tag_name)" = v2.2.0.2
+          gh release download "$tag" --pattern "$apk" --pattern "$patch" --pattern changelog.json
+          echo "$sha  $apk" | sha256sum -c -
+          echo "$delta  $patch" | sha256sum -c -
+          echo '53ec862d82da697e7bceac28c31ac2be96a975d48a3f6be5617d61b590c4165b  changelog.json' | sha256sum -c -
+          unzip -p "$apk" assets/changelog.json | cmp - changelog.json
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs "$apk" >cert
+          grep -F 'certificate SHA-256 digest: 54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640' cert
+          "$(dirname "$signer")/aapt2" dump badging "$apk" >badging
+          grep -F "package: name='org.grimmoir.lunera'" badging | grep -F "versionCode='20122'" | grep -F "versionName='2.2.0.3'"
+          jq '.description="Lunera 2.2.0.3 · Stable release"' changelog.json >stable.json
+          mv stable.json changelog.json
+          echo 'Stable build **20122** for Android 8.0 and later.' >notes.md
+          echo >>notes.md
+          jq -r '.changelog[] | "## " + .title, (.items[] | "- " + .), ""' changelog.json >>notes.md
+          cat >>notes.md <<'END'
+          ## Installation
+
+          - From 2.2.0.2, open **Settings → Software Update → Check for updates** and tap **Update**. The automatic patch is 17.9 MB. The previous screen may display the full APK size.
+          - Build 20122 already has the stable APK. Check once online to refresh its release label.
+          - On preview builds 20120 and 20121, install the signed APK over your existing app. Keep your data by leaving the app installed.
+          - For a fresh installation, choose the APK. The .lpatch file is for the in-app updater.
+          - On 1.x, back up your library before changing signing identities. Uninstalling erases app data.
+          END
+          printf '\nAPK SHA-256 `%s`\n' "$sha" >>notes.md
+          gh release upload "$tag" changelog.json --clobber
+          gh release edit "$tag" --title 'Lunera 2.2.0.3' --notes-file notes.md --prerelease=false --latest
+          for i in {1..10}; do
+            gh api "$api/releases/latest" >latest.json
+            gh api "$api/releases" >feed.json
+            if jq -e --arg t "$tag" '.tag_name==$t and (.prerelease|not) and (.draft|not)' latest.json && jq -e --arg t "$tag" 'any(.[]; .tag_name==$t and (.prerelease|not))' feed.json; then break; fi
+            sleep 5
+          done
+          jq -e --arg t "$tag" 'any(.[]; .tag_name==$t and (.prerelease|not))' feed.json
+          jq -e --slurpfile old before.json --arg a "$apk" --arg p "$patch" --arg d "sha256:$sha" --arg h "sha256:$delta" '
+            .id==$old[0].id and .tag_name=="v2.2.0.3" and (.draft|not) and (.prerelease|not) and
+            any(.assets[]; .name==$a and .digest==$d) and any(.assets[]; .name==$p and .digest==$h) and
+            ([.assets[]|select(.name==$a or .name==$p)|.id]|sort)==([$old[0].assets[]|select(.name==$a or .name==$p)|.id]|sort)
+          ' latest.json
+          jq '{tag_name,prerelease,draft,html_url,assets:[.assets[]|{name,size,digest}]}' latest.json
