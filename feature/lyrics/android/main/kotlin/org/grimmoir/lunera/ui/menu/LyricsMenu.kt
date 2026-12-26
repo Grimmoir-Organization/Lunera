@@ -23,6 +23,7 @@ import org.grimmoir.lunera.viewmodels.LocalLyricsEditorViewModel
 
 @Composable
 fun LyricsMenu(
+    playerSheet: BottomSheetState,
     lyricsProvider: () -> LyricsEntity?,
     songProvider: () -> SongEntity?,
     mediaMetadataProvider: () -> MediaMetadata,
@@ -30,6 +31,12 @@ fun LyricsMenu(
     onShowOffsetDialog: () -> Unit = {},
     viewModel: LocalLyricsEditorViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
+    // The overlay is hosted above navigation and can outlive the expanded player.
+    // Never recompose a previous lyrics popup on the library underneath it.
+    if (playerSheet.isCollapsed || playerSheet.isDismissed) {
+        SideEffect { onDismiss() }
+        return
+    }
     val context = LocalContext.current
     val connection = LocalPlayerConnection.current
     val metadata = mediaMetadataProvider()
@@ -50,6 +57,9 @@ fun LyricsMenu(
             viewModel.import(context, uri)
             syncing = false
             editing = true
+        } else if (!editing) {
+            // Cancelling from the editor keeps its draft. Direct import returns to the player.
+            onDismiss()
         }
         importId = null
     }
@@ -57,7 +67,7 @@ fun LyricsMenu(
         importId = metadata.id
         picker.launch(arrayOf("*/*"))
     }
-    if (editing && state.id == metadata.id) IosPageSheet("Lyrics", { editing = false }) {
+    if (editing && state.id == metadata.id) IosPageSheet("Lyrics", onDismiss = onDismiss) {
         val lines = remember(state.text) { state.text.lines() }
         val indices = remember(lines) { lines.indices.filter { LocalLyricsTiming.isLyric(lines[it]) } }
         val count = indices.count { it < state.nextLine }

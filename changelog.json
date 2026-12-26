@@ -1,24 +1,28 @@
 {
-  "description": "Lunera 2.2.0.4 · Playback and lyrics",
+  "description": "Lunera 2.2.0.4 · Playback, History and lyrics",
   "image": "",
   "changelog": [
     {
       "title": "Playback and History",
       "items": [
         "Reopen Lunera with your last queue paused when queue saving is enabled.",
-        "Closing the media controls captures the active listen. History shows repeat plays and lets more wallpaper show through."
+        "Closing the media controls captures the active listen. History lets more wallpaper show through.",
+        "Each song appears once under its latest play date. Listening Insights still counts every play on its original date."
       ]
     },
     {
       "title": "Offline lyrics",
       "items": [
         "Check for nearby lyric files again when you return to a song. Manual imports and edits take priority once saved.",
-        "Switch between editing text and syncing lines. Sync skips LRC headers and empty timing cues."
+        "Switch between editing text and syncing lines. Sync skips LRC headers and empty timing cues.",
+        "Closing the lyrics editor or collapsing the player clears the lyrics menu so it stays off All Songs."
       ]
     },
     {
       "title": "Folders and playlists",
-      "items": ["Song menus stay aligned. Scroll the final rows above Focus and Shuffle."]
+      "items": [
+        "Song menus stay aligned. Scroll the final rows above Focus and Shuffle."
+      ]
     }
   ]
 }

@@ -1482,7 +1482,12 @@ interface DatabaseDao : LibraryDeletes {
 
     @Transaction
     @Query(
-        """SELECT * FROM event
+        // Select one play per song before pagination. Keep every event for analytics.
+        """SELECT event.* FROM (SELECT DISTINCT songId FROM event) AS played
+        JOIN event ON event.id = (
+            SELECT e.id FROM event AS e WHERE e.songId = played.songId
+            ORDER BY e.timestamp DESC, e.id DESC LIMIT 1
+        )
         WHERE (:hideVideoSongs = 0 OR EXISTS (
             SELECT 1 FROM song WHERE song.id = event.songId AND song.isVideo = 0
         ))
@@ -1493,7 +1498,7 @@ interface DatabaseDao : LibraryDeletes {
             JOIN artist ON artist.id = song_artist_map.artistId
             WHERE song_artist_map.songId = event.songId AND artist.name LIKE '%' || :query || '%'
         ))
-        ORDER BY rowId DESC LIMIT :limit OFFSET :offset""",
+        ORDER BY event.timestamp DESC, event.id DESC LIMIT :limit OFFSET :offset""",
     )
     suspend fun historyEventsPage(
         limit: Int,

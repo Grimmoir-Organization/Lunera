@@ -49,9 +49,6 @@ constructor(
 ) : ViewModel() {
     var historySource = MutableStateFlow(HistorySource.LOCAL)
 
-    private val today = LocalDate.now()
-    private val thisMonday = today.with(DayOfWeek.MONDAY)
-    private val lastMonday = thisMonday.minusDays(7)
 
     val historyPage = MutableStateFlow<HistoryPage?>(null)
 
@@ -65,8 +62,11 @@ constructor(
     private var hideVideoSongs = false
     private var localLoadJob: kotlinx.coroutines.Job? = null
 
-    private fun groupEvents(events: List<EventWithSong>) =
-        events.groupBy {
+    private fun groupEvents(events: List<EventWithSong>): Map<DateAgo, List<EventWithSong>> {
+        val today = LocalDate.now()
+        val thisMonday = today.with(DayOfWeek.MONDAY)
+        val lastMonday = thisMonday.minusDays(7)
+        return events.groupBy {
             val date = it.event.timestamp.toLocalDate()
             val daysAgo = ChronoUnit.DAYS.between(date, today).toInt()
             when {
@@ -85,6 +85,7 @@ constructor(
                 is DateAgo.Other -> ChronoUnit.DAYS.between(dateAgo.date, today)
             }
         })
+    }
 
     fun loadMoreEvents() {
         if (reachedEnd || localLoadJob?.isActive == true) return
@@ -93,7 +94,7 @@ constructor(
             pageOffset += page.size
             reachedEnd = page.size < PAGE_SIZE
             if (page.isNotEmpty()) {
-                val combined = (_flatEvents.value + page).distinctBy { it.event.id }
+                val combined = (_flatEvents.value + page).distinctBy { it.event.songId }
                 _flatEvents.value = combined
                 _events.value = groupEvents(combined)
             }

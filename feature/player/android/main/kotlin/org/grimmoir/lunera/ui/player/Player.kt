@@ -2095,6 +2095,7 @@ fun BottomSheetPlayer(
                                     onClick = {
                                         menuState.show {
                                             org.grimmoir.lunera.ui.menu.LyricsMenu(
+                                                playerSheet = state,
                                                 lyricsProvider = { currentLyrics },
                                                 songProvider = { currentSong?.song },
                                                 mediaMetadataProvider = { mediaMetadata },
@@ -2215,6 +2216,7 @@ fun BottomSheetPlayer(
                                     onClick = {
                                         menuState.show {
                                             org.grimmoir.lunera.ui.menu.LyricsMenu(
+                                                playerSheet = state,
                                                 lyricsProvider = { currentLyrics },
                                                 songProvider = { currentSong?.song },
                                                 mediaMetadataProvider = { mediaMetadata },

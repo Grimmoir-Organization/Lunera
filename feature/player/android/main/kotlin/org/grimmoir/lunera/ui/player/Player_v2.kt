@@ -1349,6 +1349,7 @@ private fun PlayerV2Content(
                                                     mediaMetadata?.let { currentMetadata ->
                                                         menuState.show {
                                                             LyricsMenu(
+                                                                playerSheet = state,
                                                                 lyricsProvider = { currentLyrics },
                                                                 songProvider = { currentSong?.song },
                                                                 mediaMetadataProvider = { currentMetadata },
