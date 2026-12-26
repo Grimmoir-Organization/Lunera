@@ -1,0 +1,97 @@
+name: Verify 20123 to 20124 in place
+on:
+  push:
+    branches: [verify/reissue-20124]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check signed upgrades
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v2.2.0.4 -p 'Lunera-2.2.0.4.apk'
+          mv Lunera-2.2.0.4.apk previous.apk
+          echo "26ada2198fa3685a360fa96a33eea2e05d0d71bcd642087e0c2116f727ce67ec  previous.apk" | sha256sum -c -
+          jq -er '.parts[]' reissue.json >parts
+          while read -r part; do
+            [[ "$part" =~ ^[0-9a-f]{40}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$part" --jq .content </dev/null | base64 -d >> patch.apk
+          done <parts
+          echo "$(jq -er .sha256 reissue.json)  patch.apk" | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for file in previous.apk patch.apk; do
+            "$signer" verify --print-certs "$file" | grep -F '54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640'
+          done
+          sudo chmod 666 /dev/kvm
+          cat >tools/device/patch_check.py <<'PYCODE'
+          from preview import *
+          Path('evidence').mkdir(exist_ok=True)
+          try:
+              assert shell("getprop", "ro.kernel.qemu").strip() == "1"
+              populate()
+              assert b"Success" in adb("install", "-r", "patch.apk")
+              info = shell("dumpsys", "package", PACKAGE)
+              assert "versionCode=20124" in info and "versionName=2.2.0.4" in info
+              launch()
+              snap("upgrade")
+              if hits("^OK$"): tap("^OK$")
+              snap("library")
+              assert hits("9 songs")
+              for track in ("Track05", "Track04", "Track05"):
+                  tap("^" + track + "$")
+                  time.sleep(3)
+              snap("after-replay")
+              tap("^History$")
+              time.sleep(2)
+              snap("history")
+              rows = [(text,y) for text,x,y in hits("^Track0[45]$") if y<1150]
+              assert [t for t,y in sorted(rows,key=lambda pair:pair[1])] == ["Track05","Track04"], rows
+              print("History shows one latest row after repeated plays")
+              tap("^All songs$")
+              snap("library-again")
+              touch("tap",280,1265)
+              snap("player")
+              tap("^Lyrics$")
+              snap("lyrics")
+              tap("^Options$")
+              snap("actions")
+              tap("Edit & sync lyrics")
+              snap("editor")
+              back()
+              snap("dismissed")
+              assert not hits("Import lyric file|Edit & sync lyrics")
+              for attempt in range(3):
+                  if hits("^All songs$"): break
+                  back()
+                  snap("collapsed"+str(attempt))
+                  assert not hits("Import lyric file|Edit & sync lyrics")
+              assert hits("^All songs$")
+              print("Lyrics popup stayed dismissed after returning to All Songs")
+          finally:
+              Path("evidence/errors.txt").write_text(shell("logcat", "-d", "-b", "crash"))
+          assert PACKAGE not in Path("evidence/errors.txt").read_text()
+          PYCODE
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: python3 -u tools/device/patch_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walkthrough
+          path: evidence
+          retention-days: 2
