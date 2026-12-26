@@ -1,0 +1,52 @@
+name: Promote tested Lunera 2.2.0.4 build 20125
+on:
+  push:
+    branches: [preview/publish]
+    paths: [.github/workflows/stable-20125.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Preserve tested artifacts and mark latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          tag=v2.2.0.4
+          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = 1fe50d7cc293ad0ca044b2700524da9f020340ac
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = e048008f018598d3938ba0c8bb075421389323a7
+          test "$(gh api "$repo/releases/latest" --jq .tag_name)" = v2.2.0.3
+          for id in 51934506038 51931737382 51929679190; do
+            test "$(gh api "$repo/actions/runs/$id" --jq .conclusion)" = success
+          done
+          gh api "$repo/releases/tags/$tag" >before.json
+          jq -e '.prerelease and (.draft|not) and (.assets|length==3) and any(.assets[]; .name=="Lunera-2.2.0.4.apk" and .digest=="sha256:9fe303875ea40dfe81bcacf3e505b0a979f0a9b78f7e7a982cb9f8ef5c34774c") and any(.assets[]; .name=="Lunera-2.2.0.3-to-2.2.0.4.lpatch" and .digest=="sha256:fa6155858af457ffdda35b7e25d2702cc97c42ee6bafc35be13d69e62f501479") and any(.assets[]; .name=="changelog.json" and .digest=="sha256:b14ae3fcd11eda62ef9e376267e47c64590f47f4f0df96e534f7343cb8843ca1")' before.json
+          cat >notes.md <<'EOF'
+          **Stable release · Build 20125** · Android 8.0+
+
+          - **Update checks** detect newer builds of the same version and retry temporary failures. See the installed build and last successful background check in **Settings → Software Update**.
+          - **Playback and History** restore your paused queue when queue saving is enabled. Closing the media controls records the current listen. History shows each song once under its latest play date. Listening Insights keeps every play on its original date.
+          - **Offline lyrics** find matching files beside your songs. Manual imports and saved edits take priority. Sync skips metadata and empty timing cues. Collapsing the player dismisses the lyrics menu.
+          - **Folders and playlists** keep song menus aligned and let you scroll the last songs above Focus and Shuffle.
+          
+          ### Stable installation
+          
+          - **From 2.2.0.3 build 20122** — Open **Settings → Software Update → Check for updates** and tap **Update**. The matching patch is 17.6 MB. The full APK is 89.6 MB.
+          - **Already on 2.2.0.4 build 20125** — You have the stable APK. Check for updates once online to refresh the release label.
+          - **On 2.2.0.4 build 20123 or 20124** — Install the signed APK below over your existing app once. These older builds skip identical version names. Keep the app installed to preserve your data.
+
+          [Download the signed APK](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.2.0.4/Lunera-2.2.0.4.apk). The .lpatch file is for Lunera’s updater only.
+
+          **Migrating from 1.8.3** — The signing certificate changed. Back up data before removing an older installation. Uninstalling can erase playlists, history and settings.
+          EOF
+          gh release edit "$tag" --title "Lunera 2.2.0.4 (20125)" --notes-file notes.md --prerelease=false --latest
+          gh api "$repo/releases/latest" >after.json
+          jq -e --slurpfile prev before.json '.tag_name=="v2.2.0.4" and (.prerelease|not) and (.draft|not) and .id==$prev[0].id and ([.assets[]|[.id,.digest,.browser_download_url]]|sort)==([$prev[0].assets[]|[.id,.digest,.browser_download_url]]|sort)' after.json
+          jq -r '"Latest stable " + .html_url + " " + .name, (.assets[]|.browser_download_url+" "+.digest)' after.json
+          gh api "$repo/releases" | jq -e 'any(.[]; .tag_name=="v2.2.0.4" and .prerelease==false and .draft==false)'
+          echo Verified stable feed and unchanged assets
