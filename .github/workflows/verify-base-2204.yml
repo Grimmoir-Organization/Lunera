@@ -16,8 +16,32 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Save reproducible build inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git archive -o "$RUNNER_TEMP/source.zip" HEAD
+          gh release download v2.2.0.3 -p Lunera-2.2.0.3.apk -D "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-inputs
+          path: |
+            ${{ runner.temp }}/source.zip
+            ${{ runner.temp }}/Lunera-2.2.0.3.apk
+          compression-level: 0
+          retention-days: 1
       - run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://dl.google.com/android/repository/platform-37.0_r02.zip -o sdk.zip
+          echo "840b23e827f96e64aea4c89a1194aac3dc5f6bad37edb231c5c795d890330e8d  sdk.zip" | sha256sum -c -
+          unzip -q sdk.zip -d platform
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then mv platform/android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+          if [ ! -d "$ANDROID_HOME/build-tools/37.0.0" ]; then
+            curl -fsSL --retry 3 https://dl.google.com/android/repository/build-tools_r37_linux.zip -o build.zip
+            echo "01af179347cbcd9c208b7f8171f7b21f6dd1d2f85bcd15e88caa51d5d7b86060  build.zip" | sha256sum -c -
+            unzip -q build.zip -d build
+            mv build/android-37.0 "$ANDROID_HOME/build-tools/37.0.0"
+          fi
       - run: bash gradlew :app:assembleRelease :app:testDebugUnitTest --tests '*CloseHistoryTest' --tests '*SidecarTimingTest' --stacktrace
       - uses: actions/upload-artifact@v4
         with:
