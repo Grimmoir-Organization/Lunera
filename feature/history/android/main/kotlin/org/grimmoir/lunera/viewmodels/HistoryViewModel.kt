@@ -84,7 +84,7 @@ constructor(
                 DateAgo.LastWeek -> 3L
                 is DateAgo.Other -> ChronoUnit.DAYS.between(dateAgo.date, today)
             }
-        }).mapValues { (_, items) -> items.distinctBy { it.song.id } }
+        })
 
     fun loadMoreEvents() {
         if (reachedEnd || localLoadJob?.isActive == true) return

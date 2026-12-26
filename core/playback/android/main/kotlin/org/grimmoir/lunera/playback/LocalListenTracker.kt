@@ -8,6 +8,12 @@ internal class LocalListenTracker(
     private var song: String? = null
     private var since: Long? = null
 
+    // A close command can arrive before Media3 dispatches its batched onEvents.
+    fun finish(id: String?, playing: Boolean, now: Long) {
+        if (playing && id != null) update(id, true, false, now)
+        update(null, false, false, now)
+    }
+
     fun update(id: String?, playing: Boolean, newItem: Boolean, now: Long) {
         val changed = newItem || id != song
         val previous = song

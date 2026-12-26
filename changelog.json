@@ -1,12 +1,24 @@
 {
-  "description": "Lunera 2.2.0.3 · Appearance and audio preview",
+  "description": "Lunera 2.2.0.4 · Playback and lyrics",
   "image": "",
   "changelog": [
-    {"title":"Navigation","items":["The bar folds on scroll again, including before playback. Tap the current tab to expand it. Hidden tabs cannot open Playlists or Folders.","Song rows fade into your wallpaper above the floating bar. The final song scrolls fully into view."]},
-    {"title":"Player design","items":["The original swipe carousel, Use button and artwork layout previews are back.","Previews share one cover and palette. Large embedded covers are sampled during decoding and preview phones render at thumbnail size."]},
-    {"title":"Appearance","items":["Find themes and glass effects together, with player styles and detailed options in a separate group. Theme modes now have labels.","Scroll the full Liquid Glass page to reach advanced settings. Drag to preview blur strength and release to save. More player options now identifies the Clover style correctly."]},
-    {"title":"Player & audio","items":["Playback controls are grouped by queue, sound and display, with a description for each switch.","Song transitions shows how the two songs overlap, with a duration from 1 to 12 seconds. Bit-perfect playback shows when crossfade is bypassed."]},
-    {"title":"History","items":["History follows light and dark mode. Custom wallpapers now show through a shared glass layer behind the songs and dates.","Search and Shuffle stay above the list. Scrolling no longer moves songs under the title or status bar."]},
-    {"title":"Updates","items":["The update page and prompt label the patch download size when a compatible patch is available. Full APK size appears only for a full download."]}
+    {
+      "title": "Playback and History",
+      "items": [
+        "Reopen Lunera with your last queue paused when queue saving is enabled.",
+        "Closing the media controls captures the active listen. History shows repeat plays and lets more wallpaper show through."
+      ]
+    },
+    {
+      "title": "Offline lyrics",
+      "items": [
+        "Check for nearby lyric files again when you return to a song. Manual imports and edits take priority once saved.",
+        "Switch between editing text and syncing lines. Sync skips LRC headers and empty timing cues."
+      ]
+    },
+    {
+      "title": "Folders and playlists",
+      "items": ["Song menus stay aligned. Scroll the final rows above Focus and Shuffle."]
+    }
   ]
 }

@@ -209,7 +209,7 @@ fun HistoryScreen(
     val colors = IosTheme.colors
     val wallpaper = hasCustomHomeBackground()
     val onTint = colors.label
-    val rowSurface = colors.secondarySystemGroupedBackground.copy(alpha = if (wallpaper) 0.32f else 0.94f)
+    val rowSurface = colors.secondarySystemGroupedBackground.copy(alpha = if (wallpaper) 0.23f else 0.94f)
     // One stationary wallpaper sample for the whole list, independent of row count.
     val historySurface = if (wallpaper) Modifier.liquidGlass(
         config = LocalGlassEffectConfig.current, applyEdgeEffects = false, outerShadow = false
@@ -243,7 +243,7 @@ fun HistoryScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.systemGroupedBackground.copy(alpha = if (wallpaper) 0.16f else 0.94f))
+                    .background(colors.systemGroupedBackground.copy(alpha = if (wallpaper) 0.08f else 0.94f))
                     .windowInsetsPadding(appTopBarWindowInsets())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,

@@ -320,7 +320,7 @@ fun LocalSongsScreen(
             LazyColumn(
                 state = if (finding) resultState else lazyListState,
                 overscrollEffect = null,
-                contentPadding = PaddingValues(bottom = fadeDepth),
+                contentPadding = PaddingValues(bottom = fadeDepth + if (finding) 0.dp else 144.dp),
                 modifier = Modifier.fillMaxWidth().weight(1f)
                     .then(if (fadeDepth > 0.dp) Modifier.fadingEdge(bottom = fadeDepth) else Modifier)
                     .graphicsLayer { alpha = listAlpha.value }.hazeSource(hazeState),
@@ -418,8 +418,6 @@ fun LocalSongsScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            // Keep the final menus reachable when the list cannot scroll any farther.
-                            .padding(end = if (!finding && index >= displayed.size - 3) 72.dp else 0.dp)
                             .drawWithContent {
                                 drawContent()
                                 if (focusedId == song.id) drawRoundRect(highlightColor.copy(alpha = 0.28f * pulse.value), cornerRadius = CornerRadius(14.dp.toPx()))
