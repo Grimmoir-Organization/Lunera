@@ -1,0 +1,25 @@
+name: Verify Lunera 2.2.0.4
+on:
+  push:
+    branches: [verify/base-2204]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
+      - run: bash gradlew :app:assembleRelease :app:testDebugUnitTest --tests '*CloseHistoryTest' --tests '*SidecarTimingTest' --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-base-2204
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 2
