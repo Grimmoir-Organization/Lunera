@@ -1,36 +1,81 @@
-name: Verify Lunera 2.2.0.4
+name: Verify Base 2.2.0.4 on Android 12L
 on:
   push:
     branches: [verify/base-2204]
 permissions:
   contents: read
+  actions: read
 jobs:
-  android:
+  device:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 26
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 https://dl.google.com/android/repository/platform-37.0_r02.zip -o sdk.zip
-          echo "840b23e827f96e64aea4c89a1194aac3dc5f6bad37edb231c5c795d890330e8d  sdk.zip" | sha256sum -c -
-          unzip -q sdk.zip -d platform
-          if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then mv platform/android-37.0 "$ANDROID_HOME/platforms/android-37.0"; fi
-          if [ ! -d "$ANDROID_HOME/build-tools/37.0.0" ]; then
-            curl -fsSL --retry 3 https://dl.google.com/android/repository/build-tools_r37_linux.zip -o build.zip
-            echo "01af179347cbcd9c208b7f8171f7b21f6dd1d2f85bcd15e88caa51d5d7b86060  build.zip" | sha256sum -c -
-            unzip -q build.zip -d build
-            mv build/android-37.0 "$ANDROID_HOME/build-tools/37.0.0"
-          fi
-      - run: bash gradlew :app:assembleUniversalFossRelease :app:testUniversalFossDebugUnitTest --tests '*CloseHistoryTest' --tests '*SidecarTimingTest' --stacktrace
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: unsigned-base-2204
-          path: app/build/outputs/apk/universalFoss/release/*.apk
+          github-token: ${{ github.token }}
+          run-id: 51884421500
+          path: candidate
+      - name: Prepare disposable test builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.2.0.3 -R "$GITHUB_REPOSITORY" -p 'Lunera-2.2.0.3.apk'
+          echo 'a9382f0eab1898483edc14b13638460d0aab8b5b9a8ce9ca6fb89c16c9913b66  Lunera-2.2.0.3.apk' | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs Lunera-2.2.0.3.apk
+          ks="$RUNNER_TEMP/emulator.jks"
+          keytool -genkeypair -keystore "$ks" -storepass emulator -keypass emulator -alias emulator -keyalg RSA -validity 2 -dname CN=Emulator
+          "$signer" sign --ks "$ks" --ks-pass pass:emulator --out previous.apk Lunera-2.2.0.3.apk
+          "$signer" sign --ks "$ks" --ks-pass pass:emulator --out patch.apk candidate/*.apk
+          rm "$ks"
+          sudo chmod 666 /dev/kvm
+          cat >tools/device/patch_check.py <<'PYCODE'
+          from preview import *
+          Path('evidence').mkdir(exist_ok=True)
+          try:
+              assert shell("getprop", "ro.kernel.qemu").strip() == "1"
+              populate()
+              assert b"Success" in adb("install", "-r", "patch.apk")
+              assert "versionCode=20123" in shell("dumpsys", "package", PACKAGE)
+              launch()
+              snap("upgrade")
+              if hits("^OK$"): tap("^OK$")
+              snap("songs")
+              assert hits("9 songs")
+              tap("^Track05$")
+              time.sleep(5)
+              close_player("playing")
+              shell("am", "force-stop", PACKAGE)
+              launch()
+              snap("reopen")
+              assert hits("^Play$") and not hits("^Pause$")
+              assert any(y > 1150 for text,x,y in hits("Track05"))
+              tap("^History$")
+              time.sleep(3)
+              snap("history")
+              assert any(y < 1150 for text,x,y in hits("Track05"))
+              print("Verified paused restoration and History after X")
+          finally:
+              Path("evidence/errors.txt").write_text(shell("logcat", "-d", "-b", "crash"))
+          assert PACKAGE not in Path("evidence/errors.txt").read_text()
+          PYCODE
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: python3 -u tools/device/patch_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walkthrough
+          path: evidence
           retention-days: 2
