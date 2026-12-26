@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.grimmoir.lunera.LocalPlayerConnection
+import org.grimmoir.lunera.utils.LocalLyricsTiming
 import org.grimmoir.lunera.db.entities.LyricsEntity
 import org.grimmoir.lunera.db.entities.SongEntity
 import org.grimmoir.lunera.models.MediaMetadata
@@ -31,7 +32,8 @@ fun LyricsMenu(
     val connection = LocalPlayerConnection.current
     val metadata = mediaMetadataProvider()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(metadata.id) { viewModel.load(metadata.id, lyricsProvider()?.lyrics.orEmpty()) }
+    val stored = lyricsProvider()?.takeIf { it.id == metadata.id }?.lyrics.orEmpty()
+    LaunchedEffect(metadata.id, stored) { viewModel.refresh(metadata.id, stored) }
     var editing by remember { mutableStateOf(false) }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.import(context, it); editing = true } }
     if (editing) IosPageSheet("Edit lyrics", { editing = false }) {
@@ -44,7 +46,8 @@ fun LyricsMenu(
                 TextButton(onClick = { connection?.player?.let { if (it.isPlaying) it.pause() else it.play() } }) { Text("Play / pause") }
                 TextButton(onClick = { connection?.player?.seekTo(0); viewModel.restart() }) { Text("Restart sync") }
             }
-            val next = state.text.lines().drop(state.nextLine).firstOrNull { it.isNotBlank() }
+            val lines = remember(state.text) { state.text.lines() }
+            val next = LocalLyricsTiming.nextLine(lines, state.nextLine)?.let { LocalLyricsTiming.words(lines[it]) }
             Button(onClick = { connection?.player?.currentPosition?.let(viewModel::stamp) }, enabled = next != null && connection != null, modifier = Modifier.fillMaxWidth()) { Text(if (next == null) "All lines timed" else "Stamp next line") }
             next?.let { Text(it, style = AppTheme.typography.bodySmall, maxLines = 2) }
             state.message?.let { Text(it, style = AppTheme.typography.bodySmall) }

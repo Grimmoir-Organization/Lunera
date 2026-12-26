@@ -992,7 +992,10 @@ class MusicService :
             previousPolicy = policy
             if (metadata == null || !showLyrics && !metadata.isLocalFile) return@collectLatest
             val existing = database.lyrics(metadata.id).first()
-            if (existing != null) {
+            if (existing?.provider?.startsWith("Manual") == true) return@collectLatest
+            // Retry misses and refresh changed sidecars when a local track is selected again.
+            if (existing != null && existing.lyrics != LyricsEntity.LYRICS_NOT_FOUND &&
+                existing.provider != "Local file" && existing.provider != "Local") {
                 val provider = LyricsProviderRegistry.getProviderForStoredName(existing.provider)
                 // Embedded or manually edited lyrics keep their own source.
                 if (provider == null && existing.provider != "Unknown") return@collectLatest
@@ -1151,29 +1154,29 @@ class MusicService :
         }
     }
 
-    private fun restorePersistentPlaybackState() {
-        if (!dataStore.get(PersistentQueueKey, true) || wasPlaybackClosed()) return
+    private fun restorePersistentPlaybackState(reopened: Boolean = false) {
+        if (!dataStore.get(PersistentQueueKey, true) || player.mediaItemCount != 0) return
+        if (wasPlaybackClosed() && !reopened) return
         val generation = queueRequestVersion
+        val lastId = getSharedPreferences("lunera", 0).getString("last_track", null)
         persistenceScope.launch {
-            val snapshot = readPersistedPlaybackSnapshot() ?: return@launch
-            scope.launch {
-                snapshot.automix?.let { savedAutomix ->
-                    automixItems.value = savedAutomix.items.map { it.toMediaItem() }
+            val snapshot = readPersistedPlaybackSnapshot()
+            val saved = snapshot?.queue?.takeIf { it.items.isNotEmpty() }
+            // A process kill or upgrade can leave only the independently saved track ID.
+            val restored = saved?.toQueue(database) ?: lastId?.let { id ->
+                database.getSongById(id)?.let { song ->
+                    org.grimmoir.lunera.playback.queues.ListQueue(items = listOf(song.toMediaItem()))
                 }
-
-                snapshot.playerState?.let { savedState ->
-                    // A muted or ducked snapshot contains the effective player volume.
-                    if (savedState.volume > 0f) playerVolume.value = savedState.volume
-                }
-
-                val savedQueue = snapshot.queue ?: return@launch
+            } ?: return@launch
+            scope.launch applyRestore@{
                 playerInitialized.first { it }
-                if (isActive) {
-                    val restoredQueue = withContext(Dispatchers.IO) {
-                        savedQueue.toQueue(database)
-                    }
-                    if (PlaybackRestorePolicy.canApply(generation, queueRequestVersion, luneraClosing, false) && !wasPlaybackClosed()) playQueue(queue = restoredQueue, playWhenReady = false)
-                }
+                if (!isActive || player.mediaItemCount != 0 || (reopened && uiClients == 0)) return@applyRestore
+                if (!PlaybackRestorePolicy.canApply(generation, queueRequestVersion, luneraClosing, reopened)) return@applyRestore
+                if (wasPlaybackClosed() && !reopened) return@applyRestore
+                snapshot?.automix?.let { automixItems.value = it.items.map { item -> item.toMediaItem() } }
+                snapshot?.playerState?.volume?.takeIf { it > 0f }?.let { playerVolume.value = it }
+                if (reopened) markPlaybackClosed(false)
+                playQueue(queue = restored, playWhenReady = false)
             }
         }
     }
@@ -3795,7 +3798,11 @@ class MusicService :
         super.onDestroy()
     }
 
-    override fun onBind(intent: Intent?) = super.onBind(intent) ?: binder.also { uiClients++ }
+    override fun onBind(intent: Intent?) = super.onBind(intent) ?: binder.also {
+        uiClients++
+        // Only the app UI may reopen a dismissed queue. Session/browser binds stay silent.
+        if (intent?.action == null && wasPlaybackClosed()) restorePersistentPlaybackState(reopened = true)
+    }
 
     override fun onUnbind(intent: Intent?): Boolean {
         // Media3's own actions (session / browser interfaces) are not the app UI.

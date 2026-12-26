@@ -16,6 +16,15 @@ import kotlinx.coroutines.flow.first
 /** LRC is played by the existing timestamp-aware lyrics renderer; SRT/VTT are normalized to LRC. */
 object LocalLyricsTiming {
     private val timestampPattern = Regex("(?m)^\\s*\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?]")
+    private val header = Regex("""(?i)^\s*\[[a-z][a-z0-9_-]*:.*]\s*$""")
+    private val leadingTimes = Regex("""^\s*(?:\[\d{1,3}:\d{2}(?:[.,:]\d{1,3})?]\s*)+""")
+    fun words(line: String) = line.replaceFirst(leadingTimes, "").trim()
+    fun nextLine(lines: List<String>, start: Int): Int? =
+        (start until lines.size).firstOrNull { i ->
+            val text = words(lines[i])
+            text.isNotEmpty() && !header.matches(text)
+        }
+
     fun hasTimestamps(text: String): Boolean = timestampPattern.containsMatchIn(text)
     fun cleanPlainText(text: String): String = text.lines().mapNotNull { line ->
         val trimmed = line.trim()
@@ -32,7 +41,7 @@ object LocalLyricsTiming {
         val time = milliseconds.coerceAtLeast(0)
         return "[%02d:%02d.%02d]".format(java.util.Locale.US, time / 60000, time / 1000 % 60, time / 10 % 100)
     }
-    fun stamp(line: String, milliseconds: Long): String = timestamp(milliseconds) + line.replace(Regex("^(?:\\[\\d+:\\d+(?:[.,]\\d+)?])+"), "")
+    fun stamp(line: String, milliseconds: Long): String = timestamp(milliseconds) + words(line)
     fun normalize(text: String): String {
         val clean = text.removePrefix("\uFEFF").replace("\r\n", "\n")
         if (!clean.contains("-->")) return if (hasTimestamps(clean)) clean else cleanPlainText(clean)
@@ -80,7 +89,7 @@ class LocalLyricFiles(private val context: Context) {
             val local = File(directory, name)
             runCatching { if (local.isFile && local.length() in 1..2_000_000 && local.canRead())
                 LocalLyricsTiming.normalize(readText(context, Uri.fromFile(local))) else null
-            }.getOrNull()?.let { return it }
+            }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
         }
         for (grant in context.contentResolver.persistedUriPermissions.filter { it.isReadPermission && DocumentsContract.isTreeUri(it.uri) }) {
             val tree = grant.uri
@@ -102,7 +111,7 @@ class LocalLyricFiles(private val context: Context) {
             val index = matchIndexes.getOrPut("tree:" + tree.toString() + doc) { LyricFileMatcher.Index(files.map { it.name }) }
             for (name in index.candidates(audio.name).ifEmpty { if (audio.title.isNotBlank()) index.candidates(audio.title + ".mp3") else emptyList() }) {
                 val file = files.first { it.name == name }
-                runCatching { readText(context, DocumentsContract.buildDocumentUriUsingTree(tree, file.id)) }.getOrNull()?.let { return LocalLyricsTiming.normalize(it) }
+                runCatching { readText(context, DocumentsContract.buildDocumentUriUsingTree(tree, file.id)) }.getOrNull()?.let(LocalLyricsTiming::normalize)?.takeIf { it.isNotBlank() }?.let { return it }
             }
         }
         return null

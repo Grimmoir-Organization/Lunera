@@ -22,12 +22,18 @@ class LocalLyricsEditorViewModel @Inject constructor(private val database: Music
     private val mutable = MutableStateFlow(LocalLyricsEditorState())
     val state = mutable.asStateFlow()
     fun load(id: String, text: String) { if (mutable.value.id != id) mutable.value = LocalLyricsEditorState(id, text.takeUnless { it == LyricsEntity.LYRICS_NOT_FOUND }.orEmpty()) }
+    fun refresh(id: String, text: String) {
+        val current = mutable.value
+        if (current.id != id) load(id, text)
+        else if (current.text.isEmpty() && current.message == null && text != LyricsEntity.LYRICS_NOT_FOUND)
+            mutable.value = current.copy(text = text)
+    }
     fun edit(text: String) { mutable.value = mutable.value.copy(text = text, nextLine = 0, message = null) }
     fun restart() { mutable.value = mutable.value.copy(nextLine = 0, message = null) }
     fun stamp(position: Long) {
         val current = mutable.value
         val lines = current.text.lines().toMutableList()
-        val index = (current.nextLine until lines.size).firstOrNull { lines[it].isNotBlank() } ?: return
+        val index = LocalLyricsTiming.nextLine(lines, current.nextLine) ?: return
         lines[index] = LocalLyricsTiming.stamp(lines[index], position)
         mutable.value = current.copy(text = lines.joinToString("\n"), nextLine = index + 1, message = null)
     }
