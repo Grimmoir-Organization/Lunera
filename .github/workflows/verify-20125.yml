@@ -1,0 +1,92 @@
+name: Verify 20124 to 20125 in place
+on:
+  push:
+    branches: [verify/reissue-20125]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check signed upgrades
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v2.2.0.4 -p 'Lunera-2.2.0.4.apk'
+          mv Lunera-2.2.0.4.apk previous.apk
+          echo "68a76338c42dec1e065798f462e2d646ee87969fdd1583b7c1b6c9178c2b128a  previous.apk" | sha256sum -c -
+          jq -er '.parts[]' reissue.json >parts
+          while read -r part; do
+            [[ "$part" =~ ^[0-9a-f]{40}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$part" --jq .content </dev/null | base64 -d >> patch.apk
+          done <parts
+          echo "$(jq -er .sha256 reissue.json)  patch.apk" | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for file in previous.apk patch.apk; do
+            "$signer" verify --print-certs "$file" | grep -F '54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640'
+          done
+          sudo chmod 666 /dev/kvm
+          cat >tools/device/patch_check.py <<'PYCODE'
+          from preview import *
+          Path('evidence').mkdir(exist_ok=True)
+          try:
+              assert shell("getprop", "ro.kernel.qemu").strip() == "1"
+              populate()
+              # Leave the previous build in the background, outside Android's stopped state.
+              launch()
+              shell("input", "keyevent", "3")
+              time.sleep(2)
+              assert b"Success" in adb("install", "-r", "patch.apk")
+              info = shell("dumpsys", "package", PACKAGE)
+              assert "versionCode=20125" in info and "versionName=2.2.0.4" in info
+              time.sleep(45)
+              jobs = shell("dumpsys", "jobscheduler")
+              Path("evidence/jobs.txt").write_text("\\n".join(x for x in jobs.splitlines() if PACKAGE in x))
+              logs=shell("logcat","-d")
+              Path("evidence/worker.txt").write_text("\\n".join(x for x in logs.splitlines() if "WM-WorkerWrapper" in x or "UpdateCheck" in x))
+              print("Scheduled jobs", [x for x in jobs.splitlines() if PACKAGE in x][:6])
+              print("Worker results", [x for x in logs.splitlines() if "WM-WorkerWrapper" in x or "UpdateCheck" in x][-10:])
+              launch()
+              snap("upgrade")
+              if hits("^OK$"): tap("^OK$")
+              snap("library")
+              assert hits("9 songs")
+              touch("tap",642,168)
+              snap("settings")
+              tap("^Software Update$")
+              snap("updates")
+              assert hits("Build 20125") and hits("Check automatically") and hits("Update notifications")
+              if not hits("Last background check"):
+                  time.sleep(65)
+                  snap("retry")
+              assert hits("Last background check")
+              print("Verified populated upgrade and successful scheduled update check")
+              tap("Check for updates")
+              time.sleep(8)
+              snap("manual")
+              assert not hits("Update and install")
+          finally:
+              Path("evidence/errors.txt").write_text(shell("logcat", "-d", "-b", "crash"))
+          assert PACKAGE not in Path("evidence/errors.txt").read_text()
+          PYCODE
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: python3 -u tools/device/patch_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walkthrough
+          path: evidence
+          retention-days: 2
