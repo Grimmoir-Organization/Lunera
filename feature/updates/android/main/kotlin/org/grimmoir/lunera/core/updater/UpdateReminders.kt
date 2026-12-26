@@ -32,6 +32,22 @@ object UpdateReminders {
     const val OPEN = "org.grimmoir.lunera.OPEN_UPDATE"
     private const val PERIODIC = "release-check"
     private const val RETRY = "release-after-later"
+    private const val UPGRADE = "release-after-upgrade"
+    private val lastScheduled = MutableStateFlow(0L)
+    fun lastBackgroundCheck(c: Context): kotlinx.coroutines.flow.StateFlow<Long> {
+        if (lastScheduled.value == 0L) lastScheduled.value = prefs(c).getLong("lastBackground", 0L)
+        return lastScheduled
+    }
+
+    fun afterUpgrade(c: Context) {
+        if (!getAutoUpdateCheckSetting(c)) return
+        clear(c)
+        WorkManager.getInstance(c).enqueueUniqueWork(UPGRADE, ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<ReleaseWorker>().setConstraints(online)
+                .addTag(ReminderPolicy.BACKGROUND)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build())
+    }
+
     private const val START = "release-foreground"
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
     val prompt = MutableStateFlow<Available?>(null)
@@ -40,19 +56,19 @@ object UpdateReminders {
     fun configure(c: Context) {
         val wm = WorkManager.getInstance(c)
         if (!getAutoUpdateCheckSetting(c)) {
-            listOf(PERIODIC, RETRY, START).forEach { wm.cancelUniqueWork(it) }
+            listOf(PERIODIC, RETRY, START, UPGRADE).forEach { wm.cancelUniqueWork(it) }
             clear(c)
             return
         }
-        // Upgrade the old six-hour schedule once, without restarting each worker
-        // when a background check creates the application process.
-        val policy = if (prefs(c).getLong("intervalMinutes", 0) == ReminderPolicy.CHECK_MINUTES)
+        // Migrate existing jobs once. KEEP preserves their schedule across process starts.
+        val policy = if (prefs(c).getInt("scheduleRevision", 0) == 2)
             ExistingPeriodicWorkPolicy.KEEP else ExistingPeriodicWorkPolicy.UPDATE
         wm.enqueueUniquePeriodicWork(PERIODIC, policy,
             PeriodicWorkRequestBuilder<ReleaseWorker>(ReminderPolicy.CHECK_MINUTES, TimeUnit.MINUTES)
-                .setConstraints(online).build())
+                .setConstraints(online).addTag(ReminderPolicy.BACKGROUND)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build())
         if (policy == ExistingPeriodicWorkPolicy.UPDATE) {
-            prefs(c).edit().putLong("intervalMinutes", ReminderPolicy.CHECK_MINUTES).apply()
+            prefs(c).edit().putInt("scheduleRevision", 2).apply()
         }
         val remaining = prefs(c).getLong("until", 0) - System.currentTimeMillis()
         if (remaining > 0) scheduleLater(c, remaining, ExistingWorkPolicy.KEEP)
@@ -67,12 +83,15 @@ object UpdateReminders {
             (!getUpdateAvailableState(c) || prompt.value != null || snoozed)) return
         WorkManager.getInstance(c).enqueueUniqueWork(START, ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<ReleaseWorker>().setConstraints(online)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
                 .apply { if (!force) addTag("skip-if-fresh") }.build())
     }
 
     private fun scheduleLater(c: Context, delay: Long, policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE) {
         WorkManager.getInstance(c).enqueueUniqueWork(RETRY, policy,
             OneTimeWorkRequestBuilder<ReleaseWorker>().setConstraints(online)
+                .addTag(ReminderPolicy.BACKGROUND)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
                 .setInitialDelay(delay, TimeUnit.MILLISECONDS).build())
     }
 
@@ -108,21 +127,25 @@ object UpdateReminders {
         clear(c)
     }
 
-    fun accept(c: Context, release: Available?) {
+    fun accept(c: Context, release: Available?, scheduled: Boolean) {
         if (!getAutoUpdateCheckSetting(c)) return
         val p = prefs(c)
         val now = System.currentTimeMillis()
         p.edit().putLong("lastSuccess", now).apply()
-        saveUpdateAvailableState(c, release != null, release?.version.orEmpty(), release?.preview == true)
-        if (release == null || !ReminderPolicy.eligible(release.version, release.preview,
+        if (scheduled) {
+            p.edit().putLong("lastBackground", now).apply()
+            lastScheduled.value = now
+        }
+        saveUpdateAvailableState(c, release != null, release?.version.orEmpty(), release?.preview == true, release?.code ?: 0)
+        if (release == null || !ReminderPolicy.eligible(release.key, release.preview,
                 getBetaUpdatesSetting(c), p.getString("snoozed", null), p.getLong("until", 0), now)) {
             clear(c)
             return
         }
-        if (p.getString("shown", null) != release.version) prompt.value = release
-        if (getUpdateNotificationsSetting(c) && getLastNotifiedUpdateTag() != release.version &&
-            UpdateNotificationHelper.showUpdateNotification(c, release.version, release.preview)) {
-            saveLastNotifiedUpdateTag(release.version)
+        if (p.getString("shown", null) != release.key) prompt.value = release
+        if (getUpdateNotificationsSetting(c) && getLastNotifiedUpdateTag() != release.key &&
+            UpdateNotificationHelper.showUpdateNotification(c, release.version, release.preview, release.code)) {
+            saveLastNotifiedUpdateTag(release.key)
         }
     }
 }
@@ -144,13 +167,19 @@ class ReleaseWorker(c: Context, params: WorkerParameters) : CoroutineWorker(c, p
             (!getUpdateAvailableState(c) || UpdateReminders.prompt.value != null)) return@withLock Result.success()
         val channel = getBetaUpdatesSetting(c)
         var success = false
-        checkForUpdate(c, { tag, available, changes, size, date, description, image, url, preview ->
+        checkForUpdate(c, { tag, available, changes, size, date, description, image, url, preview, code ->
             if (getBetaUpdatesSetting(c) == channel && !isStopped) {
-                UpdateReminders.accept(c, if (available) Available(tag, changes, size, date, description, image, preview, url) else null)
+                UpdateReminders.accept(c, if (available) Available(tag, changes, size, date, description, image, preview, url, code) else null,
+                    ReminderPolicy.BACKGROUND in tags)
                 success = true
             }
         }, {})
-        if (success || runAttemptCount >= 3) Result.success() else Result.retry()
+        when {
+            success -> Result.success()
+            runAttemptCount < ReminderPolicy.RETRIES -> Result.retry()
+            // A periodic request must stay scheduled even after its retry budget is spent.
+            else -> Result.failure()
+        }
     }
 }
 
@@ -186,10 +215,10 @@ fun UpdatePrompt(nav: NavHostController, route: String?, introVisible: Boolean) 
     val pending by UpdateReminders.prompt.collectAsStateWithLifecycle()
     val release = pending ?: return
     if (route == "update") return
-    val later = { UpdateReminders.later(c, release.version) }
+    val later = { UpdateReminders.later(c, release.key) }
     UpdateDialogFrame(
         onDismiss = later,
-        title = { androidx.compose.material3.Text("Lunera " + release.version) },
+        title = { androidx.compose.material3.Text("Lunera " + release.label) },
         text = {
             androidx.compose.material3.Text(buildString {
                 append(ReminderPolicy.label(release.preview) + " · " + release.size + " MB")
@@ -203,7 +232,7 @@ fun UpdatePrompt(nav: NavHostController, route: String?, introVisible: Boolean) 
             androidx.compose.material3.Text("Later")
         } },
         confirmButton = { androidx.compose.material3.Button(onClick = {
-            UpdateReminders.review(c, release.version)
+            UpdateReminders.review(c, release.key)
             InstallRequest.version.value = release.version
             nav.navigate("update") { launchSingleTop = true }
         }) { androidx.compose.material3.Text("Update") } }

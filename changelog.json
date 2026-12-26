@@ -1,7 +1,14 @@
 {
-  "description": "Lunera 2.2.0.4 · Playback, History and lyrics",
+  "description": "Lunera 2.2.0.4 · Build 20125",
   "image": "",
   "changelog": [
+    {
+      "title": "Update notifications",
+      "items": [
+        "Lunera can detect future builds with the same version name when a build number is published.",
+        "Background checks retry temporary failures. Updates shows the last successful background check and your installed build."
+      ]
+    },
     {
       "title": "Playback and History",
       "items": [

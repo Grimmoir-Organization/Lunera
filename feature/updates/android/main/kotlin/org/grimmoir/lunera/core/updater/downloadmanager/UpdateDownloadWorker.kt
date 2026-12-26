@@ -110,7 +110,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
 
             }
 
-            val valid = validUpdate(context, downloadFile, version)
+            val valid = validUpdate(context, downloadFile, version, inputData.getInt("target_code", 0))
             if (!valid) {
                 downloadFile.delete()
                 error("Build or signature mismatch. Download rejected.")
@@ -136,13 +136,14 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
 }
 
 @Suppress("DEPRECATION")
-internal fun validUpdate(context: Context, file: File, version: String): Boolean = runCatching {
+internal fun validUpdate(context: Context, file: File, version: String, expectedCode: Int = 0): Boolean = runCatching {
     val pm = context.packageManager
     val flags = android.content.pm.PackageManager.GET_SIGNATURES
     val installed = pm.getPackageInfo(context.packageName, flags)
     val incoming = requireNotNull(pm.getPackageArchiveInfo(file.path, flags))
     val signers = requireNotNull(installed.signatures)
     incoming.packageName == installed.packageName && incoming.versionCode > installed.versionCode &&
+        (expectedCode == 0 || incoming.versionCode == expectedCode) &&
         org.grimmoir.lunera.core.updater.InstallPolicy.matchesVersion(version, incoming.versionName) &&
         signers.isNotEmpty() && signers.toSet() == incoming.signatures?.toSet()
 }.getOrDefault(false)

@@ -129,8 +129,12 @@ sealed class LuneraUpdateStatus {
         val description: String?,
         val imageUrl: String?,
         val preview: Boolean,
-        val apkUrl: String?
-    ) : LuneraUpdateStatus()
+        val apkUrl: String?,
+        val code: Int = 0,
+    ) : LuneraUpdateStatus() {
+        val key get() = ReminderPolicy.key(version, code)
+        val label get() = ReminderPolicy.labelWithBuild(version, code)
+    }
 
     data class NoUpdate(val version: String) : LuneraUpdateStatus()
     data class Error(val message: String) : LuneraUpdateStatus()
@@ -166,13 +170,17 @@ fun UpdateScreen(navController: NavHostController) {
     var readyId by remember { mutableStateOf<String?>(null) }
 
     // Reuse a verified download on retry. A historical success cannot start an install.
-    LaunchedEffect(release?.version, transfer) {
-        val version = release?.version ?: return@LaunchedEffect
+    LaunchedEffect(release?.key, transfer) {
+        val offer = release ?: return@LaunchedEffect
+        val version = offer.version
+        isDownloadComplete = false
+        readyId = null
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("update_download").collect { jobs ->
             val id = transfer?.takeIf { it.tag == version }?.id
-            val work = if (id != null) jobs.find { it.id.toString() == id }
-                else jobs.find { !it.state.isFinished && "release:$version" in it.tags }
-                    ?: jobs.find { it.outputData.getString("version") == version }
+            val matching = jobs.filter { "offer:${offer.key}" in it.tags }
+            val work = if (id != null) matching.find { it.id.toString() == id }
+                else matching.find { !it.state.isFinished && "release:$version" in it.tags }
+                    ?: matching.find { it.outputData.getString("version") == version }
             if (work == null) return@collect
             isDownloading = !work.state.isFinished
             downloadProgress = work.progress.getFloat("progress", 0f)
@@ -201,10 +209,10 @@ fun UpdateScreen(navController: NavHostController) {
         scope.launch {
             checkForUpdate(
                 context = context,
-                onSuccess = { tag, isAvailable, changelog, size, date, description, imageUrl, apkUrl, preview ->
+                onSuccess = { tag, isAvailable, changelog, size, date, description, imageUrl, apkUrl, preview, code ->
                     saveLastCheckedTime(context, LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a")))
-                    saveUpdateAvailableState(context, isAvailable, tag, preview)
-                    if (isAvailable) UpdateReminders.review(context, tag) else UpdateReminders.clear(context)
+                    saveUpdateAvailableState(context, isAvailable, tag, preview, code)
+                    if (isAvailable) UpdateReminders.review(context, ReminderPolicy.key(tag, code)) else UpdateReminders.clear(context)
                     status = if (isAvailable) {
                         LuneraUpdateStatus.Available(
                             version = tag,
@@ -214,7 +222,7 @@ fun UpdateScreen(navController: NavHostController) {
                             releaseDate = date,
                             description = description,
                             imageUrl = imageUrl,
-                            apkUrl = apkUrl
+                            apkUrl = apkUrl, code = code
                         )
                     } else {
                         LuneraUpdateStatus.NoUpdate(tag)
@@ -257,7 +265,7 @@ fun UpdateScreen(navController: NavHostController) {
                                     fontWeight = FontWeight.Bold
                                 )
                             ) {
-                                append((status as LuneraUpdateStatus.Available).version)
+                                append((status as LuneraUpdateStatus.Available).label)
                             }
                         }
                     } else {
@@ -314,7 +322,7 @@ fun UpdateScreen(navController: NavHostController) {
                                 AnimatedActionButton(
                                     text = "Later",
                                     onClick = {
-                                        UpdateReminders.later(context, currentStatus.version)
+                                        UpdateReminders.later(context, currentStatus.key)
                                         navController.navigateUp()
                                     },
                                     modifier = Modifier.weight(1f),
@@ -539,9 +547,10 @@ fun UpdateScreen(navController: NavHostController) {
 
 internal fun startUpdateDownload(context: Context, release: LuneraUpdateStatus.Available): String {
     val request = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
-        .setInputData(workDataOf("apk_url" to requireNotNull(release.apkUrl), "version" to release.version, "file_size" to release.size))
+        .setInputData(workDataOf("apk_url" to requireNotNull(release.apkUrl), "version" to release.version, "file_size" to release.size, "target_code" to release.code))
         .addTag("update_download")
         .addTag("release:${release.version}")
+        .addTag("offer:${release.key}")
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork("update_download", ExistingWorkPolicy.REPLACE, request)
     return request.id.toString()
@@ -564,15 +573,15 @@ fun saveLastNotifiedUpdateTag(tag: String) {
 
 private fun updatePrefs(): MMKV = MMKV.mmkvWithID(PREFS_NAME)
 
-data class ReleaseNotice(val version: String, val preview: Boolean)
+data class ReleaseNotice(val version: String, val preview: Boolean, val code: Int = 0)
 
 private val noticeState by lazy {
     val prefs = updatePrefs()
     val tag = prefs.decodeString("release_tag", "").orEmpty()
     val preview = prefs.decodeBool("release_preview", false)
     androidx.compose.runtime.mutableStateOf(
-        if (prefs.decodeBool(KEY_UPDATE_AVAILABLE, false) && isNewerVersion(tag, BuildConfig.VERSION_NAME) &&
-            (!preview || prefs.decodeBool(KEY_BETA_UPDATES, false))) ReleaseNotice(tag, preview) else null
+        if (prefs.decodeBool(KEY_UPDATE_AVAILABLE, false) && ReminderPolicy.newer(tag, prefs.decodeInt("release_code", 0), BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE) &&
+            (!preview || prefs.decodeBool(KEY_BETA_UPDATES, false))) ReleaseNotice(tag, preview, prefs.decodeInt("release_code", 0)) else null
     )
 }
 
@@ -581,12 +590,13 @@ fun currentReleaseNotice(): ReleaseNotice? = noticeState.value
 fun getUpdateAvailableState(context: Context): Boolean =
     !AUTOMATIC_UPDATE_ALERTS_PAUSED && currentReleaseNotice() != null
 
-fun saveUpdateAvailableState(context: Context, available: Boolean, tag: String = "", preview: Boolean = false) {
+fun saveUpdateAvailableState(context: Context, available: Boolean, tag: String = "", preview: Boolean = false, code: Int = 0) {
     val prefs = updatePrefs()
     prefs.encode("release_tag", if (available) tag else "")
     prefs.encode("release_preview", preview)
+    prefs.encode("release_code", if (available) code else 0)
     prefs.encode(KEY_UPDATE_AVAILABLE, available)
-    noticeState.value = if (available && tag.isNotBlank()) ReleaseNotice(tag, preview) else null
+    noticeState.value = if (available && tag.isNotBlank()) ReleaseNotice(tag, preview, code) else null
 }
 
 fun getAutoUpdateCheckSetting(context: Context): Boolean =
@@ -665,12 +675,13 @@ internal fun fetchReleaseFeed(context: Context): JSONArray {
 // Finds the newest release eligible for the user's update preference.
 suspend fun checkForUpdate(
     context: Context,
-    onSuccess: (tag: String, isAvailable: Boolean, changelog: List<ChangelogSection>, size: String, date: String, description: String?, imageUrl: String?, apkUrl: String?, preview: Boolean) -> Unit,
+    onSuccess: (tag: String, isAvailable: Boolean, changelog: List<ChangelogSection>, size: String, date: String, description: String?, imageUrl: String?, apkUrl: String?, preview: Boolean, code: Int) -> Unit,
     onError: () -> Unit,
 ) {
     withContext(Dispatchers.IO) {
         try {
             val releases = fetchReleaseFeed(context)
+            check(releases.length() > 0) { "Empty release feed" }
             InstalledChannel.refresh(context, releases)
 
             val currentVersion = BuildConfig.VERSION_NAME
@@ -701,7 +712,8 @@ suspend fun checkForUpdate(
 
             if (targetRelease != null) {
                 val targetTagName = targetRelease.getString("tag_name")
-                if (isNewerVersion(targetTagName, currentVersion)) {
+                val code = ReminderPolicy.buildNumber(targetRelease.optString("name"), targetRelease.optString("body"))
+                if (ReminderPolicy.newer(targetTagName, code, currentVersion, BuildConfig.VERSION_CODE)) {
                     val tagWithPrefix = targetRelease.getString("tag_name")
                     val displayTag = tagWithPrefix
 
@@ -745,7 +757,7 @@ suspend fun checkForUpdate(
                     for (j in 0 until assets.length()) {
                         val asset = assets.getJSONObject(j)
                         val assetName = asset.getString("name")
-                        if (assetName.endsWith(".apk") && assetName.contains("arm32") == (BuildConfig.ARCHITECTURE == "arm32")) {
+                        if (asset.optString("state", "uploaded") == "uploaded" && asset.optLong("size") > 0 && assetName.endsWith(".apk") && assetName.contains("arm32") == (BuildConfig.ARCHITECTURE == "arm32")) {
                             val apkSizeInBytes = asset.getLong("size")
                             apkDownloadUrl = asset.getString("browser_download_url")
                             val patchSize = org.grimmoir.lunera.core.updater.downloadmanager.rememberPatch(context, assets, j, tagWithPrefix)
@@ -760,16 +772,19 @@ suspend fun checkForUpdate(
 
                     if (apkDownloadUrl.isNotEmpty()) {
                         withContext(Dispatchers.Main) {
-                            onSuccess(displayTag, true, changelogList, downloadSize, formattedReleaseDate, description, imageUrl, apkDownloadUrl, targetRelease.optBoolean("prerelease") || targetTagName.startsWith("b"))
+                            onSuccess(displayTag, true, changelogList, downloadSize, formattedReleaseDate, description, imageUrl, apkDownloadUrl, targetRelease.optBoolean("prerelease") || targetTagName.startsWith("b"), code)
                         }
                         return@withContext
                     }
+                    error("Release APK is not ready")
                 }
             }
 
             withContext(Dispatchers.Main) {
-                onSuccess(currentVersion, false, emptyList(), "", "", null, null, null, false)
+                onSuccess(currentVersion, false, emptyList(), "", "", null, null, null, false, 0)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.tag("UpdateCheck").e(e, "Error checking for updates: ${e.message}")
             withContext(Dispatchers.Main) { onError() }

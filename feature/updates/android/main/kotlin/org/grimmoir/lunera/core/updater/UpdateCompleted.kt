@@ -28,6 +28,7 @@ internal object InstalledNotes {
 class UpdateCompleted : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            UpdateReminders.afterUpgrade(context)
             afterInstall(context, this, sessionSucceeded = false)
         }
     }

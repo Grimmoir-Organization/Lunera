@@ -23,7 +23,7 @@ object UpdateNotificationHelper {
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     }
 
-    fun showUpdateNotification(context: Context, versionName: String, preview: Boolean): Boolean {
+    fun showUpdateNotification(context: Context, versionName: String, preview: Boolean, code: Int = 0): Boolean {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         val nm = context.getSystemService(NotificationManager::class.java)
 
@@ -44,11 +44,11 @@ object UpdateNotificationHelper {
         val update = PendingIntent.getActivity(context, NOTIFICATION_ID,
             Intent(context, UpdateActionActivity::class.java).putExtra("version", versionName), flags)
         val later = PendingIntent.getBroadcast(context, NOTIFICATION_ID,
-            Intent(context, SnoozeUpdateReceiver::class.java).putExtra("version", versionName), flags)
+            Intent(context, SnoozeUpdateReceiver::class.java).putExtra("version", ReminderPolicy.key(versionName, code)), flags)
 
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.lunera_notification)
-            .setContentTitle("Lunera $versionName")
+            .setContentTitle("Lunera " + ReminderPolicy.labelWithBuild(versionName, code))
             .setContentText(ReminderPolicy.label(preview) + " available")
             .addAction(0, "Later", later)
             .addAction(0, "Update", update)
