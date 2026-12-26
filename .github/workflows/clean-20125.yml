@@ -1,0 +1,47 @@
+name: Verify stable candidate 20125
+on:
+  push:
+    branches: [preview/publish]
+    paths: [.github/workflows/clean-20125.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Validate preview and signed downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release download v2.2.0.4
+          echo '9fe303875ea40dfe81bcacf3e505b0a979f0a9b78f7e7a982cb9f8ef5c34774c  Lunera-2.2.0.4.apk
+          fa6155858af457ffdda35b7e25d2702cc97c42ee6bafc35be13d69e62f501479  Lunera-2.2.0.3-to-2.2.0.4.lpatch
+          b14ae3fcd11eda62ef9e376267e47c64590f47f4f0df96e534f7343cb8843ca1  changelog.json' | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs Lunera-2.2.0.4.apk | grep -F 54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640
+          sudo chmod 666 /dev/kvm
+          cat >clean.sh <<'EOF'
+          set -eu
+          adb install -g Lunera-2.2.0.4.apk
+          adb shell dumpsys package org.grimmoir.lunera | grep versionCode=20125
+          adb shell monkey -p org.grimmoir.lunera -c android.intent.category.LAUNCHER 1
+          sleep 12
+          adb shell dumpsys activity activities | grep -iE 'ResumedActivity.*org.grimmoir.lunera'
+          adb shell uiautomator dump /sdcard/view.xml
+          adb shell cat /sdcard/view.xml | grep -q 'package="org.grimmoir.lunera"'
+          if adb logcat -d -b crash | grep org.grimmoir.lunera; then exit 1; fi
+          echo Verified clean launch of 20125
+          EOF
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: bash clean.sh
