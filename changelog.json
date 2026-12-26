@@ -2,8 +2,23 @@
   "description": "Lunera 2.2.0.4 · Playback and lyrics",
   "image": "",
   "changelog": [
-    {"title":"Last played","items":["Reopen Lunera to see your last queue and position in the paused mini-player when queue saving is enabled."]},
-    {"title":"Offline lyrics","items":["Lunera checks again for local lyric files and embedded lyrics after a previous miss. Manual lyrics stay protected.","Sync skips file headers and empty timing cues."]},
-    {"title":"Folders and playlists","items":["Sort controls scroll with the banner. Song menus line up, with extra scrolling space to reach the last rows above Focus and Shuffle."]}
+    {
+      "title": "Playback and History",
+      "items": [
+        "Reopen Lunera with your last queue paused when queue saving is enabled.",
+        "Closing the media controls captures the active listen. History shows repeat plays and lets more wallpaper show through."
+      ]
+    },
+    {
+      "title": "Offline lyrics",
+      "items": [
+        "Check for nearby lyric files again when you return to a song. Manual imports and edits take priority once saved.",
+        "Switch between editing text and syncing lines. Sync skips LRC headers and empty timing cues."
+      ]
+    },
+    {
+      "title": "Folders and playlists",
+      "items": ["Song menus stay aligned. Scroll the final rows above Focus and Shuffle."]
+    }
   ]
 }

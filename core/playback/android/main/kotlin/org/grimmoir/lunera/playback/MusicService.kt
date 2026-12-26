@@ -719,7 +719,11 @@ class MusicService :
 
     fun closeLuneraPlayback() {
         if (luneraClosing || luneraSessionReleased || !playerInitialized.value) return
-        listens.update(null, false, false, android.os.SystemClock.elapsedRealtime())
+        listens.finish(
+            player.currentMediaItem?.mediaId?.takeUnless { dataStore.get(PauseListenHistoryKey, false) },
+            player.isPlaying,
+            android.os.SystemClock.elapsedRealtime(),
+        )
         markPlaybackClosed(true)
         ++queueRequestVersion // Invalidate any queue/restore request already waiting on I/O.
         sleepTimer.clear()
@@ -1163,7 +1167,7 @@ class MusicService :
             val snapshot = readPersistedPlaybackSnapshot()
             val saved = snapshot?.queue?.takeIf { it.items.isNotEmpty() }
             // A process kill or upgrade can leave only the independently saved track ID.
-            val restored = saved?.toQueue(database) ?: lastId?.let { id ->
+            val restored = saved?.let { runCatching { it.toQueue(database) }.getOrNull() } ?: lastId?.let { id ->
                 database.getSongById(id)?.let { song ->
                     org.grimmoir.lunera.playback.queues.ListQueue(items = listOf(song.toMediaItem()))
                 }

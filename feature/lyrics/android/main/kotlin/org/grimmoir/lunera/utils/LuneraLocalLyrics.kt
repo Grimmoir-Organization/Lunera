@@ -19,11 +19,12 @@ object LocalLyricsTiming {
     private val header = Regex("""(?i)^\s*\[[a-z][a-z0-9_-]*:.*]\s*$""")
     private val leadingTimes = Regex("""^\s*(?:\[\d{1,3}:\d{2}(?:[.,:]\d{1,3})?]\s*)+""")
     fun words(line: String) = line.replaceFirst(leadingTimes, "").trim()
+    fun isLyric(line: String): Boolean {
+        val text = words(line)
+        return text.isNotEmpty() && !header.matches(text)
+    }
     fun nextLine(lines: List<String>, start: Int): Int? =
-        (start until lines.size).firstOrNull { i ->
-            val text = words(lines[i])
-            text.isNotEmpty() && !header.matches(text)
-        }
+        (start until lines.size).firstOrNull { isLyric(lines[it]) }
 
     fun hasTimestamps(text: String): Boolean = timestampPattern.containsMatchIn(text)
     fun cleanPlainText(text: String): String = text.lines().mapNotNull { line ->
@@ -78,14 +79,12 @@ class LocalLyricFiles(private val context: Context) {
         }.getOrDefault(emptyList())
     }
     fun read(audio: LocalLyricAudio): String? {
-        val extensions = listOf("lrc", "srt", "vtt", "txt")
-        val base = audio.name.substringBeforeLast('.', audio.name)
         val directory = if (audio.folder.startsWith("/storage/")) File(audio.folder) else if (StorageLabels.primary(audio.volume)) File(android.os.Environment.getExternalStorageDirectory(), audio.folder) else File("/storage/${audio.volume}", audio.folder)
         val localNames = directoryListings.getOrPut(directory.absolutePath) {
             runCatching { directory.list()?.toList().orEmpty() }.getOrDefault(emptyList())
         }
         val localIndex = matchIndexes.getOrPut("file:" + directory.absolutePath) { LyricFileMatcher.Index(localNames) }
-        for (name in localIndex.candidates(audio.name).ifEmpty { if (audio.title.isNotBlank()) localIndex.candidates(audio.title + ".mp3") else emptyList() }) {
+        for (name in localIndex.forTrack(audio.name, audio.title)) {
             val local = File(directory, name)
             runCatching { if (local.isFile && local.length() in 1..2_000_000 && local.canRead())
                 LocalLyricsTiming.normalize(readText(context, Uri.fromFile(local))) else null
@@ -109,7 +108,7 @@ class LocalLyricFiles(private val context: Context) {
             if (!valid) continue
             val files = children(tree, doc)
             val index = matchIndexes.getOrPut("tree:" + tree.toString() + doc) { LyricFileMatcher.Index(files.map { it.name }) }
-            for (name in index.candidates(audio.name).ifEmpty { if (audio.title.isNotBlank()) index.candidates(audio.title + ".mp3") else emptyList() }) {
+            for (name in index.forTrack(audio.name, audio.title)) {
                 val file = files.first { it.name == name }
                 runCatching { readText(context, DocumentsContract.buildDocumentUriUsingTree(tree, file.id)) }.getOrNull()?.let(LocalLyricsTiming::normalize)?.takeIf { it.isNotBlank() }?.let { return it }
             }

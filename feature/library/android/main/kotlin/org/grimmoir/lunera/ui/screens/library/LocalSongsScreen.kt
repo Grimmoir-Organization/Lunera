@@ -335,8 +335,12 @@ fun LocalSongsScreen(
                 }
 
                 if (detail && !finding) {
-                    // Scroll with the banner so wallpaper never needs an opaque pinned strip.
-                    item(key = "collection_controls") { songControls() }
+                    stickyHeader(key = "collection_controls") {
+                        val pinned by remember { derivedStateOf { lazyListState.firstVisibleItemIndex > 0 } }
+                        Box(if (pinned) Modifier.background(AppTheme.colorScheme.background) else Modifier) {
+                            songControls()
+                        }
+                    }
                 }
                 if (!loading && visibleSongs.isEmpty() && hiddenFolder != null && audioPermission.granted) {
                     item("focus_hidden") {

@@ -29,11 +29,26 @@ object LyricFileMatcher {
         private val exactNames = files.groupBy { stem(it).lowercase(Locale.ROOT) }
         private val words = files.associateWith { normalized(it) }
         private val normalizedNames = files.groupBy { words.getValue(it) }
+        fun forTrack(audioName: String, title: String): List<String> {
+            val original = candidates(audioName)
+            if (original.isNotEmpty() || title.isBlank()) return original
+            // Metadata may omit "live" or "remix". Never lose that constraint on fallback.
+            val titleName = "$title.mp3"
+            if (normalized(audioName).intersect(versions) != normalized(titleName).intersect(versions))
+                return emptyList()
+            return candidates(titleName)
+        }
+
         fun candidates(audioName: String): List<String> {
             exactNames[stem(audioName).lowercase(Locale.ROOT)]?.let { return it.sortedBy(::formatOrder) }
             val wanted = normalized(audioName)
             if (wanted.isEmpty()) return emptyList()
-            normalizedNames[wanted]?.let { return it.sortedBy(::formatOrder) }
+            normalizedNames[wanted]?.let { matches ->
+                // More than one distinct name in the preferred format needs a manual choice.
+                val ordered = matches.sortedBy(::formatOrder)
+                if (ordered.size > 1 && formatOrder(ordered[0]) == formatOrder(ordered[1])) return emptyList()
+                return ordered
+            }
             val scored = files.map { name ->
                 val candidate = words.getValue(name)
                 val intersection = wanted.count { it in candidate }
