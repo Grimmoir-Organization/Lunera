@@ -8,7 +8,7 @@
 
 Your songs, folders, lyrics and playback controls in one place.
 
-<a href="https://github.com/Grimmoir-Organization/Lunera/releases/latest"><img src="https://img.shields.io/badge/Stable-2.2.0.4-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
+<a href="https://github.com/Grimmoir-Organization/Lunera/releases/latest"><img src="https://img.shields.io/badge/Stable-2.2.0.5-DC143C?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download Lunera"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL_v3.0-24292F?style=for-the-badge" alt="GPL v3.0"></a>
 
 A **Grimmoir Organization** project.
@@ -19,22 +19,22 @@ A **Grimmoir Organization** project.
 
 ## Install
 
-**[Download Lunera 2.2.0.4 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.2.0.4/Lunera-2.2.0.4.apk)** · Stable build 20125 · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0.4) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
+**[Download Lunera 2.2.0.5 for Android](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.2.0.5/Lunera-2.2.0.5.apk)** · Stable build 20128 · [Release notes](https://github.com/Grimmoir-Organization/Lunera/releases/tag/v2.2.0.5) · [All versions](https://github.com/Grimmoir-Organization/Lunera/releases)
 
-### What's new in 2.2.0.4
+### What's new in 2.2.0.5
 
-- **Update checks** detect newer builds of the same version and retry temporary failures. See the installed build and last successful background check in **Settings → Software Update**.
-- **Playback and History** restore your paused queue when queue saving is enabled. Closing the media controls records the current listen. History shows each song once under its latest play date. Listening Insights keeps every play on its original date.
-- **Offline lyrics** find matching files beside your songs. Manual imports and saved edits take priority. Sync skips metadata and empty timing cues. Collapsing the player dismisses the lyrics menu.
-- **Folders and playlists** keep song menus aligned and let you scroll the last songs above Focus and Shuffle.
+- **Playlists** now have a small two-line handle beside each cover. Drag a track to save a new order, even in a sorted playlist. Swipe firmly to the right to remove a track and tap **Undo** to restore it.
+- **Add to playlists** shows existing memberships. Select one or more playlists and press **OK** to save. Playlist names follow the current theme.
+- **Audio output** lets you slide across the active device row to change media volume. Its white fill and contrasting labels show the level Android accepts.
+- **Software Update** opens the details page when you tap the banner. Press **Update** to begin. You can leave and return to the same download.
 
 ### Stable installation
 
-- **From 2.2.0.3 build 20122** — Open **Settings → Software Update → Check for updates** and tap **Update**. The matching patch is 17.6 MB. The full APK is 89.6 MB.
-- **Already on 2.2.0.4 build 20125** — You have the stable APK. Check for updates once online to refresh the release label.
-- **On 2.2.0.4 build 20123 or 20124** — Install the signed APK above over your existing app once. These older builds skip identical version names. Keep the app installed to preserve your data.
+- **From 2.2.0.4 build 20125** — Open **Settings → Software Update → Check for updates** and tap **Update**. The patch is 17.96 MB. The full APK is 89.63 MB.
+- **Already on 2.2.0.5 build 20128** — You have the stable APK. Check for updates once online to refresh the label.
+- **On 2.2.0.5 build 20126 or 20127** — Install the full signed APK over your existing app. Keep Lunera installed to preserve your data.
 
-Lunera reconstructs the signed APK on the device, checks its size, SHA-256, package, version and signer, and falls back to the full download if needed. Leave enough space for the complete APK. The `.lpatch` asset is only for the updater. Confirm build **20125** in **Settings → Software Update**.
+Lunera reconstructs the signed APK on the device, checks its size, SHA-256, package, version and signer, and falls back to the full download if needed. Leave enough space for the complete APK. The `.lpatch` asset is only for the updater. Confirm build **20128** in **Settings → Software Update**.
 
 The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its package ID is `org.grimmoir.lunera`.
 
@@ -53,10 +53,10 @@ The universal FOSS APK supports Android 8.0+ on arm64-v8a and x86_64. Its packag
 <details>
 <summary>Verify the stable APK</summary>
 
-Build **20125** · 89,565,951 bytes · [Tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.2.0.4)
+Build **20128** · 89,627,391 bytes · [Tagged source](https://github.com/Grimmoir-Organization/Lunera/tree/v2.2.0.5)
 
 ```text
-APK SHA-256       9fe303875ea40dfe81bcacf3e505b0a979f0a9b78f7e7a982cb9f8ef5c34774c
+APK SHA-256       342cd821d1f69d216fb1df71bc7ae592a87a6ed450ded00e099ea0e95b109995
 Signer SHA-256    54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640
 ```
 
@@ -193,11 +193,11 @@ Use the [test plan](docs/TESTING.md) for device checks, APK comparisons and trou
 
 Use [develop](https://github.com/Grimmoir-Organization/Lunera/tree/develop) for integrated development. `main` holds the reviewed source. The latest stable GitHub Release can lag a preview on main. Start short-lived feature and fix branches from develop. Use version tags for releases. The shared `preview/publish` branch holds the publication manifest. See the [release guide](docs/PUBLISHING.md) and [contributor guide](CONTRIBUTING.md).
 
-1. Set major, minor, patch, optional revision and a strictly increasing `VERSION_CODE` in [version.properties](version.properties). Version 2.2.0.4 uses 20125. Publish as a pre-release unless the maintainer explicitly approves stable promotion.
-2. Update [changelog.json](changelog.json). Begin the bundled description with `Lunera 2.2.0.4 ·` for this version and a changelog array of title and items groups. Retain older summaries in GitHub Releases. Gradle bundles the current file for offline reading.
+1. Set major, minor, patch, optional revision and a strictly increasing `VERSION_CODE` in [version.properties](version.properties). Version 2.2.0.5 uses 20128. Publish as a pre-release unless the maintainer explicitly approves stable promotion.
+2. Update [changelog.json](changelog.json). Begin the bundled description with `Lunera 2.2.0.5 ·` for this version and a changelog array of title and items groups. Retain older summaries in GitHub Releases. Gradle bundles the current file for offline reading.
 3. Use the original 2.x signing identity. Gradle reads `app/keystore/release.keystore` with `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` from environment variables or local properties. Without that file the release build is unsigned. Keep all signing material outside version control.
 4. Inspect the APK under `app/build/outputs/apk/universalFoss/release/`. Run `apksigner verify --verbose --print-certs`, compare the signer to the previous release, check alignment and install over a populated older build. Never distribute a debug or unsigned APK as an update.
-5. Tag the matching commit with a numeric tag such as `v2.2.0.4`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
+5. Tag the matching commit with a numeric tag such as `v2.2.0.5`. Attach one signed universal APK and the matching `changelog.json`. Mark previews as pre-releases and leave the stable release unchanged. Verify the published digest and test discovery with preview updates enabled and disabled.
 6. If a release fails, stop distribution and publish a corrected higher build. Android ordinarily rejects downgrades. Preserve user data before any uninstall.
 
 ## License and credits

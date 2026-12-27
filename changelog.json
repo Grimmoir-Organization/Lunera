@@ -1,34 +1,26 @@
 {
-  "description": "Lunera 2.2.0.4 · Build 20125",
+  "description": "Lunera 2.2.0.5 · Build 20128",
   "image": "",
   "changelog": [
     {
-      "title": "Update notifications",
+      "title": "Playlists",
       "items": [
-        "Lunera can detect future builds with the same version name when a build number is published.",
-        "Background checks retry temporary failures. Updates shows the last successful background check and your installed build."
+        "Drag the smaller two-line handle beside the artwork even when a playlist is sorted. The new order is saved automatically.",
+        "Swipe firmly to the right to remove a track from a playlist. Tap Undo to restore it.",
+        "Check one or more playlists and press OK to add tracks. Existing memberships are marked.",
+        "Playlist names follow your light or dark theme."
       ]
     },
     {
-      "title": "Playback and History",
+      "title": "Audio output",
       "items": [
-        "Reopen Lunera with your last queue paused when queue saving is enabled.",
-        "Closing the media controls captures the active listen. History lets more wallpaper show through.",
-        "Each song appears once under its latest play date. Listening Insights still counts every play on its original date."
+        "The active output bar fills in solid white with dark text. Slide anywhere on the bar. Dragging adjusts the percentage relative to the current level. On release the bar shows the media step Android accepted."
       ]
     },
     {
-      "title": "Offline lyrics",
+      "title": "Software Update",
       "items": [
-        "Check for nearby lyric files again when you return to a song. Manual imports and edits take priority once saved.",
-        "Switch between editing text and syncing lines. Sync skips LRC headers and empty timing cues.",
-        "Closing the lyrics editor or collapsing the player clears the lyrics menu so it stays off All Songs."
-      ]
-    },
-    {
-      "title": "Folders and playlists",
-      "items": [
-        "Song menus stay aligned. Scroll the final rows above Focus and Shuffle."
+        "Opening the update banner shows details. Press Update to start. Return to the page to see the same background download."
       ]
     }
   ]

@@ -3,6 +3,16 @@
  * Licensed under GPL-3.0 | See git history for contributors
  */
 package org.grimmoir.lunera.ui.screens.library
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.graphics.Color
 import org.grimmoir.lunera.ui.component.HideOnScrollFAB
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -108,6 +118,8 @@ fun LocalSongsScreen(
     focusOnOpen: Boolean = false,
     openFind: Boolean = false,
     actions: @Composable () -> Unit = {},
+    onMoveTrack: ((List<String>) -> Unit)? = null,
+    onRemoveTrack: ((String) -> Unit)? = null,
     rowActions: @Composable (Song, Boolean) -> Unit = { _, _ -> },
     viewModel: LocalMusicViewModel = hiltViewModel(),
 ) {
@@ -215,7 +227,58 @@ fun LocalSongsScreen(
             }
         }
     }
-    val displayed = if (finding) results.orEmpty() else visibleSongs
+    val manual = !finding && onMoveTrack != null
+    var preview by remember(visibleSongs, manual) { mutableStateOf(visibleSongs) }
+    var moving by remember(visibleSongs, manual) { mutableStateOf<String?>(null) }
+    var center by remember { mutableFloatStateOf(0f) }
+    val displayed = if (finding) results.orEmpty() else if (manual) preview else visibleSongs
+    // A drag in sorted view adopts the order the listener can actually see.
+    // Merely opening a playlist leaves its saved sort untouched.
+    val commit by rememberUpdatedState<(List<Song>) -> Unit> { order ->
+        onMoveTrack?.invoke(order.map { it.id })
+        if (!custom) setLocalOrder("")
+    }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var firstSongIndex by remember { mutableIntStateOf(0) }
+    fun moveToFinger(id: String) {
+        val info = lazyListState.layoutInfo
+        val from = preview.indexOfFirst { it.id == id }
+        val firstIndex = firstSongIndex
+        val closest = info.visibleItemsInfo.asSequence()
+            .filter { it.index - firstIndex in preview.indices }
+            .minByOrNull { kotlin.math.abs(it.offset + it.size / 2f - center) } ?: return
+        val to = closest.index - firstIndex
+        if (from >= 0 && to != from) preview = preview.toMutableList().apply { add(to, removeAt(from)) }
+    }
+    fun finishMove(save: Boolean) {
+        val id = moving ?: return
+        if (save) moveToFinger(id)
+        val index = preview.indexOfFirst { it.id == id }
+        val target = visibleSongs.getOrNull(index)?.id
+        moving = null
+        if (save && target != null && id != target) commit(preview)
+        else preview = visibleSongs
+    }
+    // Keep the dragged row under the finger even while scrolling at an edge.
+    LaunchedEffect(moving) {
+        val id = moving ?: return@LaunchedEffect
+        while (moving == id) {
+            withFrameNanos { }
+            val info = lazyListState.layoutInfo
+            val row = info.visibleItemsInfo.firstOrNull { it.key == id } ?: continue
+            val edge = row.size.toFloat()
+            val top = info.visibleItemsInfo.firstOrNull { it.key == "collection_controls" }
+                ?.let { it.offset + it.size } ?: 0
+            val speed = when {
+                center < top + edge -> (center - top - edge).coerceAtLeast(-edge)
+                center > info.viewportEndOffset - edge -> (center - info.viewportEndOffset + edge).coerceAtMost(edge)
+                else -> 0f
+            }
+            if (moving != id) break
+            moveToFinger(id)
+            if (speed != 0f) lazyListState.scrollBy(speed * .13f)
+        }
+    }
     var opening by remember { mutableStateOf(focusOnOpen) }
     LaunchedEffect(if (opening) target else null, opening) {
         if (!opening) return@LaunchedEffect
@@ -389,6 +452,75 @@ fun LocalSongsScreen(
                     key = { _, song -> song.id },
                     contentType = { _, _ -> "song" },
                 ) { index, song ->
+                    val lifted = moving == song.id
+                    val remove by rememberUpdatedState(onRemoveTrack)
+                    var swipe by remember(song.id) { mutableFloatStateOf(0f) }
+                    var sliding by remember { mutableStateOf(false) }
+                    val animated by androidx.compose.animation.core.animateFloatAsState(swipe, label = "Return track")
+                    val offset = if (sliding) swipe else animated
+                    Box(Modifier.fillMaxWidth().zIndex(if (lifted) 2f else 0f).graphicsLayer {
+                        if (lifted) {
+                            val row = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == song.id }
+                            if (row != null) translationY = center - row.offset - row.size / 2f
+                            shadowElevation = 6.dp.toPx()
+                        }
+                        clip = !lifted
+                    }) {
+                    if (offset > 0f) Box(Modifier.matchParentSize().background(Color(0xffad2438)).padding(start = 20.dp),
+                        contentAlignment = Alignment.CenterStart) { Text("Remove", color = Color.White) }
+                    Row(Modifier.fillMaxWidth().graphicsLayer { translationX = offset }
+                        .then(if (lifted || offset > 0f) Modifier.background(AppTheme.colorScheme.surface) else Modifier),
+                        verticalAlignment = Alignment.CenterVertically) {
+                    if (manual) {
+                        // Share the leading artwork gutter with the invisible drag target.
+                        Box(Modifier.width(20.dp).zIndex(1f)
+                            .wrapContentWidth(Alignment.Start, unbounded = true)
+                            .size(48.dp).semantics {
+                            contentDescription = "Reorder " + song.song.title
+                            customActions = listOfNotNull(
+                                displayed.getOrNull(index - 1)?.let { CustomAccessibilityAction("Move up") { commit(displayed.toMutableList().apply { add(index - 1, removeAt(index)) }); true } },
+                                displayed.getOrNull(index + 1)?.let { CustomAccessibilityAction("Move down") { commit(displayed.toMutableList().apply { add(index + 1, removeAt(index)) }); true } })
+                        }.pointerInput(song.id, visibleSongs) {
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == song.id }?.let { row ->
+                                        firstSongIndex = row.index - preview.indexOfFirst { it.id == song.id }
+                                        center = row.offset + row.size / 2f
+                                        moving = song.id
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                    }
+                                },
+                                onDragCancel = { finishMove(false) },
+                                onDragEnd = { finishMove(true) }
+                            ) { change, dy ->
+                                change.consume()
+                                center = (center + dy).coerceIn(0f, lazyListState.layoutInfo.viewportEndOffset.toFloat() - 1f)
+                            }
+                        }, contentAlignment = Alignment.Center) {
+                            val ink = AppTheme.colorScheme.onSurface.copy(alpha = .62f)
+                            androidx.compose.foundation.Canvas(Modifier.offset(x = 8.dp).size(12.dp, 6.dp)) {
+                                val stroke = 1.4.dp.toPx()
+                                for (y in listOf(.18f, .82f)) drawLine(ink, androidx.compose.ui.geometry.Offset(stroke / 2, size.height*y),
+                                    androidx.compose.ui.geometry.Offset(size.width - stroke / 2, size.height*y), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+                            }
+                        }
+                    }
+                    Box(Modifier.weight(1f).then(if (onRemoveTrack == null) Modifier else Modifier
+                        .semantics { customActions = listOf(CustomAccessibilityAction("Remove from playlist") { remove?.invoke(song.id); true }) }
+                        .pointerInput(song.id) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { sliding = true },
+                                onDragCancel = { sliding = false; swipe = 0f },
+                                onDragEnd = {
+                                    if (swipe >= size.width * .65f) remove?.invoke(song.id)
+                                    sliding = false
+                                    swipe = 0f
+                                }
+                            ) { change, dx ->
+                                change.consume()
+                                swipe = (swipe + dx).coerceIn(0f, size.width.toFloat())
+                            }
+                        })) {
                     SongListItem(
                         song = song,
                         isActive = song.id == mediaMetadata?.id,
@@ -442,6 +574,9 @@ fun LocalSongsScreen(
                                 }
                             },
                     )
+                    }
+                    }
+                    }
                 }
             }
         }
