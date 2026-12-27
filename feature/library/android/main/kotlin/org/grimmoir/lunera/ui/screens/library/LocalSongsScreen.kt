@@ -316,7 +316,7 @@ fun LocalSongsScreen(
     }
     fun toggleSelection(id: String) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
-        anchor = if (id in selectedIds) id else null
+        anchor = if (id in selectedIds) id else anchor?.takeIf { it in selectedIds } ?: selectedIds.lastOrNull()
     }
     androidx.activity.compose.BackHandler(selecting) { clearSelection() }
     if (batch.isNotEmpty()) TrackActions(batch, editablePlaylistId,

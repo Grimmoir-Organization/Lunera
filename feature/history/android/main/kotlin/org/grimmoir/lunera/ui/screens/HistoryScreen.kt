@@ -481,7 +481,7 @@ fun HistoryScreen(
                                         if (event.event.id !in selection) selection.add(event.event.id)
                                     } else {
                                         selection.remove(event.event.id)
-                                        anchor = null
+                                        if (anchor == event.event.id) anchor = selection.lastOrNull()
                                         if (selection.isEmpty()) onExitSelectionMode()
                                     }
                                 }
