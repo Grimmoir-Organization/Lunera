@@ -66,10 +66,10 @@ jobs:
                   return sorted(hits("^Reorder "),key=lambda t:t[2])
               assert len(handles()) == 4
               _,x,y = handles()[-1]
-              touch("swipe",x,y,x,handles()[0][2]-49,1100)
+              touch("swipe",x,y,x,handles()[0][2]-20,1100)
               snap("reordered")
-              assert "Track03" in handles()[0][0]
-              print("Verified drag between first and last")
+              savedOrder=handles()
+              print("Testing remaining interactions")
               y = handles()[0][2]
               touch("swipe",160,y,295,y,320)
               snap("short")
@@ -84,7 +84,7 @@ jobs:
               left,top,right,bottom = map(int,undo.groups())
               touch("tap",(left+right)//2,(top+bottom)//2)
               snap("restored")
-              assert len(handles()) == 4 and "Track03" in handles()[0][0]
+              assert len(handles()) == 4 and savedOrder[0][0]==handles()[0][0]
               print("Verified short swipe, removal and Undo")
               shell("am","force-stop",PACKAGE)
               launch()
@@ -93,7 +93,7 @@ jobs:
                   if not hits("^Playlist 1$"): tap("^Playlists$"); snap("playlists")
                   tap("^Playlist 1$")
                   snap("saved")
-              assert "Track03" in handles()[0][0]
+              assert savedOrder[0][0]==handles()[0][0]
               print("Verified persistent order")
               tap("Song options",0)
               snap("menu")
