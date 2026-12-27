@@ -1,0 +1,112 @@
+name: Exercise update reentry with a simulated slow download
+on:
+  push:
+    branches: [verify/download-20127]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Supply an offline offer and a slow worker in the disposable debug build
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path('feature/updates')
+          def inject(name,old,new):
+              path=next(root.rglob(name+'.kt'))
+              text=path.read_text()
+              assert text.count(old)==1
+              path.write_text(text.replace(old,new))
+          inject('UpdateSettings','val notice = currentReleaseNotice()', 'val notice = ReleaseNotice("9.9.9", false, 99999)')
+          inject('LuneraUpdater', 'val releases = fetchReleaseFeed(context)', '''if (android.os.Build.VERSION.SDK_INT > 0) {
+                          withContext(Dispatchers.Main) {
+                              onSuccess("9.9.9",true,emptyList(),"10 MB","2026-12-27","Test update",null,"https://example.invalid/demo.apk",false,99999)
+                          }
+                          return@withContext
+                      }
+                      val releases = fetchReleaseFeed(context)''')
+          inject('LuneraUpdater','!AUTOMATIC_UPDATE_ALERTS_PAUSED && updatePrefs().decodeBool(KEY_AUTO_UPDATE_CHECK, true)','false')
+          inject('UpdateDownloadWorker','val apkUrl = inputData', '''if (android.os.Build.VERSION.SDK_INT > 0) {
+                      android.util.Log.i("TransferProbe","Started " + id)
+                      setProgress(workDataOf("progress" to 0.37f))
+                      kotlinx.coroutines.delay(180000)
+                      return@withContext Result.failure()
+                  }
+                  val apkUrl = inputData''')
+          PY
+          bash gradlew :app:assembleUniversalFossDebug
+          cp app/build/outputs/apk/universalFoss/debug/*.apk previous.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          path: previous.apk
+          name: test-only
+          retention-days: 1
+      - name: Test navigation and active job identity
+        run: |
+          sudo chmod 666 /dev/kvm
+          apk_id=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging previous.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          test -n "$apk_id"
+          sed -i "s/org.grimmoir.lunera/$apk_id/g" tools/device/{preview,walkthrough}.py
+          cat >tools/device/patch_check.py <<'PYCODE'
+          from preview import *
+          Path('evidence').mkdir(exist_ok=True)
+          populate()
+          launch()
+          snap('home')
+          if hits("^OK$"): tap("^OK$")
+          touch("tap",642,168)
+          snap("settings")
+          tap("^Software Update$")
+          snap("updates")
+          def jobs():
+              ids = [x for x in shell("logcat","-d","-s","TransferProbe:I").splitlines() if "Started " in x]
+              print("Transfer jobs",ids)
+              return ids
+          tap("Update available")
+          snap("details")
+          assert hits("^Update$") and not jobs()
+          print("Verified opening details creates zero downloads")
+          tap("^Update$")
+          time.sleep(3)
+          snap("active")
+          started=jobs()
+          assert len(started)==1 and hits("37%")
+          back()
+          snap("returned")
+          tap("Update available")
+          snap("reopened")
+          assert jobs()==started and hits("37%")
+          print("Verified reopening keeps the same worker and 37% progress")
+          tap("37%")
+          snap("cancelled")
+          assert hits("^Update$")
+          print("Verified explicit cancellation")
+          PYCODE
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: python3 -u tools/device/patch_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walkthrough
+          path: evidence
+          retention-days: 2
