@@ -149,11 +149,11 @@ fun UpdateScreen(navController: NavHostController) {
     }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf<LuneraUpdateStatus>(LuneraUpdateStatus.Checking) }
+    val activeOffer = remember { UpdateTransfer.request.value?.offer }
+    var status by remember { mutableStateOf<LuneraUpdateStatus>(activeOffer ?: LuneraUpdateStatus.Checking) }
     var isDownloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf(0f) }
     var isDownloadComplete by remember { mutableStateOf(false) }
-    var downloadedFile by remember { mutableStateOf<File?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val currentVersion = BuildConfig.VERSION_NAME
@@ -167,41 +167,48 @@ fun UpdateScreen(navController: NavHostController) {
     val requested by InstallRequest.version.collectAsStateWithLifecycle()
     val transfer by UpdateTransfer.request.collectAsStateWithLifecycle()
     val installing by UpdateTransfer.installing.collectAsStateWithLifecycle()
-    var readyId by remember { mutableStateOf<String?>(null) }
+    var observed by remember(release?.key) { mutableStateOf(false) }
+    val starting by UpdateTransfer.starting.collectAsStateWithLifecycle()
 
     // Reuse a verified download on retry. A historical success cannot start an install.
     LaunchedEffect(release?.key, transfer) {
         val offer = release ?: return@LaunchedEffect
         val version = offer.version
         isDownloadComplete = false
-        readyId = null
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("update_download").collect { jobs ->
-            val id = transfer?.takeIf { it.tag == version }?.id
             val matching = jobs.filter { "offer:${offer.key}" in it.tags }
-            val work = if (id != null) matching.find { it.id.toString() == id }
-                else matching.find { !it.state.isFinished && "release:$version" in it.tags }
-                    ?: matching.find { it.outputData.getString("version") == version }
-            if (work == null) return@collect
+            val work = matching.firstOrNull { !it.state.isFinished }
+                ?: matching.firstOrNull { it.id.toString() == transfer?.id }
+                ?: matching.firstOrNull { it.hasReadyFile(version) }
+            observed = true
+            if (work == null) {
+                isDownloading = false
+                downloadProgress = 0f
+                isDownloadComplete = false
+                return@collect
+            }
             isDownloading = !work.state.isFinished
             downloadProgress = work.progress.getFloat("progress", 0f)
-            val file = work.outputData.getString("file_path")?.let { File(it) }
-            isDownloadComplete = work.state == WorkInfo.State.SUCCEEDED &&
-                work.outputData.getString("installed") == BuildConfig.VERSION_NAME &&
-                work.outputData.getString("version") == version && file?.isFile == true
-            downloadedFile = if (isDownloadComplete) file else null
-            readyId = if (isDownloadComplete) work.id.toString() else null
+            isDownloadComplete = work.hasReadyFile(version)
         }
     }
 
     fun begin(update: LuneraUpdateStatus.Available) {
-        if (transfer != null || installing) return
-        val id = if (isDownloadComplete && downloadedFile?.isFile == true && readyId != null) {
-            requireNotNull(readyId)
-        } else {
-            isDownloading = true
-            startUpdateDownload(context, update)
+        if (!observed || isDownloading || installing || UpdateTransfer.request.value != null) return
+        if (!UpdateTransfer.starting.compareAndSet(false, true)) return
+        // The tap belongs to the transfer, independent of the screen's lifetime.
+        val app = context.applicationContext
+        UpdateTransfer.scope.launch {
+            try {
+                val id = withContext(Dispatchers.IO) { startUpdateDownload(app, update) }
+                if (id != null) UpdateTransfer.request.value = UserInstall(update, id)
+                else SessionInstaller.error.value = "Another update is downloading."
+            } catch (_: Exception) {
+                SessionInstaller.error.value = "Couldn’t start the update. Try again."
+            } finally {
+                UpdateTransfer.starting.value = false
+            }
         }
-        UpdateTransfer.request.value = UserInstall(update.version, id)
     }
 
     fun triggerUpdateCheck() {
@@ -235,7 +242,7 @@ fun UpdateScreen(navController: NavHostController) {
         }
     }
 
-    LaunchedEffect(Unit) { triggerUpdateCheck() }
+    LaunchedEffect(Unit) { if (activeOffer == null) triggerUpdateCheck() }
 
     // Transfer a tap to this navigation entry immediately, even during a slow check.
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
@@ -243,7 +250,8 @@ fun UpdateScreen(navController: NavHostController) {
         val tag = requested ?: return@LaunchedEffect
         if (InstallRequest.version.compareAndSet(tag, null)) pending = tag
     }
-    LaunchedEffect(pending, status) {
+    LaunchedEffect(pending, status, observed) {
+        if (release != null && !observed) return@LaunchedEffect
         if (status is LuneraUpdateStatus.Checking) return@LaunchedEffect
         val tag = pending ?: return@LaunchedEffect
         pending = null
@@ -330,7 +338,7 @@ fun UpdateScreen(navController: NavHostController) {
                                     enabled = !isDownloading
                                 )
                                 AnimatedActionButton(
-                                    text = if (installing) "Preparing…" else if (isDownloading) "Cancel · ${(downloadProgress * 100).toInt()}%" else if (isDownloadComplete) "Install" else "Update",
+                                    text = if (starting || !observed || installing) "Preparing…" else if (isDownloading) "Cancel · ${(downloadProgress * 100).toInt()}%" else if (isDownloadComplete) "Install" else "Update",
                                     onClick = {
                                         if (isDownloading) {
                                             UpdateTransfer.request.value = null
@@ -342,7 +350,7 @@ fun UpdateScreen(navController: NavHostController) {
                                         }
                                     },
                                     modifier = Modifier.weight(1f),
-                                    enabled = !installing && (isDownloading || transfer == null)
+                                    enabled = observed && !starting && !installing && (isDownloading || transfer == null)
                                 )
                             }
                         }
@@ -545,15 +553,30 @@ fun UpdateScreen(navController: NavHostController) {
     }
 }
 
-internal fun startUpdateDownload(context: Context, release: LuneraUpdateStatus.Available): String {
+private fun WorkInfo.hasReadyFile(version: String): Boolean =
+    state == WorkInfo.State.SUCCEEDED && outputData.getString("version") == version &&
+        outputData.getString("installed") == BuildConfig.VERSION_NAME &&
+        outputData.getString("file_path")?.let { File(it).isFile } == true
+
+// Called on IO only. Resolve the actual work ID even when KEEP rejects a duplicate.
+private fun startUpdateDownload(context: Context, release: LuneraUpdateStatus.Available): String? {
+    val manager = WorkManager.getInstance(context)
+    val offer = "offer:${release.key}"
+    fun existing(): String? {
+        val jobs = manager.getWorkInfosForUniqueWork("update_download").get()
+        val job = jobs.firstOrNull { !it.state.isFinished }
+            ?: jobs.firstOrNull { offer in it.tags && it.hasReadyFile(release.version) }
+        return job?.takeIf { offer in it.tags }?.id?.toString()
+    }
+    existing()?.let { return it }
     val request = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
         .setInputData(workDataOf("apk_url" to requireNotNull(release.apkUrl), "version" to release.version, "file_size" to release.size, "target_code" to release.code))
         .addTag("update_download")
         .addTag("release:${release.version}")
         .addTag("offer:${release.key}")
         .build()
-    WorkManager.getInstance(context).enqueueUniqueWork("update_download", ExistingWorkPolicy.REPLACE, request)
-    return request.id.toString()
+    manager.enqueueUniqueWork("update_download", ExistingWorkPolicy.KEEP, request).result.get()
+    return manager.getWorkInfoById(request.id).get()?.id?.toString() ?: existing()
 }
 
 const val PREFS_NAME = "settings"
@@ -809,8 +832,12 @@ fun String.extractUrls(): List<Pair<IntRange, String>> {
 }
 
 // This token exists only after an explicit tap. Historical jobs and public intents cannot arm it.
-private data class UserInstall(val tag: String, val id: String)
+private data class UserInstall(val offer: LuneraUpdateStatus.Available, val id: String) {
+    val tag get() = offer.version
+}
 private object UpdateTransfer {
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate)
+    val starting = kotlinx.coroutines.flow.MutableStateFlow(false)
     val request = kotlinx.coroutines.flow.MutableStateFlow<UserInstall?>(null)
     val installing = kotlinx.coroutines.flow.MutableStateFlow(false)
 }

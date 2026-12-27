@@ -118,7 +118,7 @@ fun LocalSongsScreen(
     focusOnOpen: Boolean = false,
     openFind: Boolean = false,
     actions: @Composable () -> Unit = {},
-    onMoveTrack: ((String, String) -> Unit)? = null,
+    onMoveTrack: ((List<String>) -> Unit)? = null,
     onRemoveTrack: ((String) -> Unit)? = null,
     rowActions: @Composable (Song, Boolean) -> Unit = { _, _ -> },
     viewModel: LocalMusicViewModel = hiltViewModel(),
@@ -227,12 +227,17 @@ fun LocalSongsScreen(
             }
         }
     }
-    val manual = custom && !finding && onMoveTrack != null
+    val manual = !finding && onMoveTrack != null
     var preview by remember(visibleSongs, manual) { mutableStateOf(visibleSongs) }
     var moving by remember(visibleSongs, manual) { mutableStateOf<String?>(null) }
     var center by remember { mutableFloatStateOf(0f) }
     val displayed = if (finding) results.orEmpty() else if (manual) preview else visibleSongs
-    val commit by rememberUpdatedState(onMoveTrack)
+    // A drag in sorted view adopts the order the listener can actually see.
+    // Merely opening a playlist leaves its saved sort untouched.
+    val commit by rememberUpdatedState<(List<Song>) -> Unit> { order ->
+        onMoveTrack?.invoke(order.map { it.id })
+        if (!custom) setLocalOrder("")
+    }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var firstSongIndex by remember { mutableIntStateOf(0) }
     fun moveToFinger(id: String) {
@@ -251,7 +256,7 @@ fun LocalSongsScreen(
         val index = preview.indexOfFirst { it.id == id }
         val target = visibleSongs.getOrNull(index)?.id
         moving = null
-        if (save && target != null && id != target) commit?.invoke(id, target)
+        if (save && target != null && id != target) commit(preview)
         else preview = visibleSongs
     }
     // Keep the dragged row under the finger even while scrolling at an edge.
@@ -470,8 +475,8 @@ fun LocalSongsScreen(
                         Box(Modifier.size(40.dp, 48.dp).semantics {
                             contentDescription = "Reorder " + song.song.title
                             customActions = listOfNotNull(
-                                displayed.getOrNull(index - 1)?.let { CustomAccessibilityAction("Move up") { commit?.invoke(song.id, it.id); true } },
-                                displayed.getOrNull(index + 1)?.let { CustomAccessibilityAction("Move down") { commit?.invoke(song.id, it.id); true } })
+                                displayed.getOrNull(index - 1)?.let { CustomAccessibilityAction("Move up") { commit(displayed.toMutableList().apply { add(index - 1, removeAt(index)) }); true } },
+                                displayed.getOrNull(index + 1)?.let { CustomAccessibilityAction("Move down") { commit(displayed.toMutableList().apply { add(index + 1, removeAt(index)) }); true } })
                         }.pointerInput(song.id, visibleSongs) {
                             detectVerticalDragGestures(
                                 onDragStart = {
@@ -489,10 +494,10 @@ fun LocalSongsScreen(
                                 center = (center + dy).coerceIn(0f, lazyListState.layoutInfo.viewportEndOffset.toFloat() - 1f)
                             }
                         }, contentAlignment = Alignment.Center) {
-                            val ink = AppTheme.colorScheme.onSurfaceVariant
-                            androidx.compose.foundation.Canvas(Modifier.size(20.dp, 10.dp)) {
+                            val ink = AppTheme.colorScheme.onSurface
+                            androidx.compose.foundation.Canvas(Modifier.size(21.dp, 11.dp)) {
                                 for (y in listOf(.2f, .8f)) drawLine(ink, androidx.compose.ui.geometry.Offset(0f, size.height*y),
-                                    androidx.compose.ui.geometry.Offset(size.width, size.height*y), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                                    androidx.compose.ui.geometry.Offset(size.width, size.height*y), 2.6.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
                             }
                         }
                     }

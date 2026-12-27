@@ -325,7 +325,8 @@ fun V2RoutePopover(
         reload()
         onDispose { audioManager.unregisterAudioDeviceCallback(callback) }
     }
-    val fraction = (level.toFloat() / maxSystemVolume).coerceIn(0f, 1f)
+    var dragPercent by remember(preferred) { mutableStateOf<Int?>(null) }
+    val fraction = dragPercent?.let { it / 100f } ?: (level.toFloat() / maxSystemVolume).coerceIn(0f, 1f)
     val percent = "${(fraction * 100).roundToInt()}%"
     fun adjust(value: Float): Boolean {
         if (audioManager.isVolumeFixed) return false
@@ -340,9 +341,25 @@ fun V2RoutePopover(
             progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f, maxSystemVolume - 1)
             setProgress { adjust(it) }
         }.pointerInput(maxSystemVolume, preferred) {
-            detectHorizontalDragGestures { change, _ ->
-                change.consume()
-                adjust(change.position.x / size.width.coerceAtLeast(1))
+            // Relative movement avoids jumping to the touch-down coordinate.
+            // Keep fractional movement until it crosses a percentage boundary.
+            var cursor = 0f
+            try {
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        readVolume()
+                        cursor = level * 100f / maxSystemVolume
+                    },
+                    onDragEnd = { dragPercent = null; readVolume() },
+                    onDragCancel = { dragPercent = null; readVolume() }
+                ) { change, dx ->
+                    change.consume()
+                    cursor = (cursor + dx * 100f / size.width.coerceAtLeast(1)).coerceIn(0f, 100f)
+                    val next = cursor.roundToInt()
+                    if (next != dragPercent && adjust(next / 100f)) dragPercent = next
+                }
+            } finally {
+                dragPercent = null
             }
         }
     }
@@ -381,7 +398,7 @@ fun V2RoutePopover(
                 contentAlignment = androidx.compose.ui.Alignment.CenterStart,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(if (automatic) 60.dp else 48.dp)
                     .clip(org.grimmoir.lunera.ui.component.shapes.ContinuousRoundedRectangle(percent = 50))
                     .background(Color.White.copy(alpha = if (automatic) 0.14f else 0.12f))
                     .routeControl(automatic) {
@@ -395,7 +412,7 @@ fun V2RoutePopover(
                     androidx.compose.foundation.layout.Box(
                         Modifier.fillMaxWidth(fraction)
                             .fillMaxHeight()
-                            .background(Color.White.copy(alpha = .22f)),
+                            .background(Color.White.copy(alpha = .32f)),
                     )
                 }
                 androidx.compose.foundation.layout.Row(
@@ -426,7 +443,7 @@ fun V2RoutePopover(
                     contentAlignment = androidx.compose.ui.Alignment.CenterStart,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(if (selected) 60.dp else 48.dp)
                         .clip(org.grimmoir.lunera.ui.component.shapes.ContinuousRoundedRectangle(percent = 50))
                         .background(Color.White.copy(alpha = if (selected) 0.14f else 0.12f))
                         .routeControl(selected) {
@@ -440,7 +457,7 @@ fun V2RoutePopover(
                         androidx.compose.foundation.layout.Box(
                             Modifier.fillMaxWidth(fraction)
                                 .fillMaxHeight()
-                                .background(Color.White.copy(alpha = .22f))
+                                .background(Color.White.copy(alpha = .32f))
                         )
                     }
                     androidx.compose.foundation.layout.Row(

@@ -160,14 +160,18 @@ fun LocalCollectionScreen(navController: NavController, id: String, filterKind: 
             }
             if (songs.isEmpty()) Text(if (favourites) "Tap the heart on a song to find it here" else "Add songs to this playlist", modifier = Modifier.padding(vertical = 32.dp))
         },
-        onMoveTrack = if (!editable) null else { track, destination ->
+        onMoveTrack = if (!editable) null else { order ->
             db.transaction {
-                val rows = playlistSongMaps(id, 0).toMutableList()
-                val from = rows.indexOfFirst { it.songId == track }
-                val to = rows.indexOfFirst { it.songId == destination }
-                if (from >= 0 && to >= 0) {
-                    rows.add(to, rows.removeAt(from))
-                    rows.forEachIndexed { i, row -> if (row.position != i) update(row.copy(position = i)) }
+                val rows = playlistSongMaps(id, 0)
+                val byId = rows.associateBy { it.songId }
+                val visible = order.toSet()
+                val slots = rows.filter { it.songId in visible }
+                if (slots.size == order.size && order.all { it in byId }) {
+                    order.forEachIndexed { index, track ->
+                        val row = byId.getValue(track)
+                        val position = slots[index].position
+                        if (row.position != position) update(row.copy(position = position))
+                    }
                 }
             }
         },
