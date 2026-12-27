@@ -4,6 +4,13 @@
  */
 
 package org.grimmoir.lunera.ui.player
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -293,10 +300,51 @@ fun V2RoutePopover(
     val audioManager = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
     var devices by remember { mutableStateOf<List<org.grimmoir.lunera.core.AudioDevice>>(emptyList()) }
     fun reload() = org.grimmoir.lunera.core.loadDevices(context, service?.preferredDeviceId, onSuccess = { devices = it }, onError = {})
-    androidx.compose.runtime.LaunchedEffect(Unit) { reload() }
-    val maxSystemVolume = remember { audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-    var routeVolume by remember {
-        mutableFloatStateOf(audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat())
+    val stream = android.media.AudioManager.STREAM_MUSIC
+    var maxSystemVolume by remember { mutableStateOf(audioManager.getStreamMaxVolume(stream).coerceAtLeast(1)) }
+    var level by remember { mutableStateOf(audioManager.getStreamVolume(stream)) }
+    fun readVolume() {
+        maxSystemVolume = audioManager.getStreamMaxVolume(stream).coerceAtLeast(1)
+        level = audioManager.getStreamVolume(stream)
+    }
+    // Only observe while this popup exists. Hardware buttons and route changes may
+    // adjust the media stream without delivering a volume broadcast to the app.
+    androidx.compose.runtime.LaunchedEffect(audioManager) {
+        while (true) {
+            readVolume()
+            kotlinx.coroutines.delay(180)
+        }
+    }
+    var preferred by remember { mutableStateOf(service?.preferredDeviceId) }
+    androidx.compose.runtime.DisposableEffect(audioManager, service) {
+        val callback = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) { reload(); readVolume() }
+            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>) { reload(); readVolume() }
+        }
+        audioManager.registerAudioDeviceCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))
+        reload()
+        onDispose { audioManager.unregisterAudioDeviceCallback(callback) }
+    }
+    val fraction = (level.toFloat() / maxSystemVolume).coerceIn(0f, 1f)
+    val percent = "${(fraction * 100).roundToInt()}%"
+    fun adjust(value: Float): Boolean {
+        if (audioManager.isVolumeFixed) return false
+        val step = (value.coerceIn(0f, 1f) * maxSystemVolume).roundToInt()
+        if (step != level) audioManager.setStreamVolume(stream, step, 0)
+        readVolume()
+        return true
+    }
+    fun Modifier.routeControl(active: Boolean, choose: () -> Unit): Modifier {
+        if (!active) return clickable(onClick = choose)
+        return semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f, maxSystemVolume - 1)
+            setProgress { adjust(it) }
+        }.pointerInput(maxSystemVolume, preferred) {
+            detectHorizontalDragGestures { change, _ ->
+                change.consume()
+                adjust(change.position.x / size.width.coerceAtLeast(1))
+            }
+        }
     }
     val menuStretch = androidx.compose.runtime.rememberCoroutineScope().let { scope ->
         remember(scope) { org.grimmoir.lunera.ui.component.backdrop.catalog.utils.InteractiveHighlight(animationScope = scope, radiusScale = 0.6f, sheenAlpha = 0.06f, spotAlpha = 0.32f, releasePulse = true) }
@@ -328,25 +376,26 @@ fun V2RoutePopover(
                     org.grimmoir.lunera.ui.ios.compat.Text(artist, color = Color.White, fontSize = 17.sp, maxLines = 1)
                 }
             }
-            val automatic = service?.preferredDeviceId == null
+            val automatic = preferred == null || devices.none { it.deviceId == preferred }
             androidx.compose.foundation.layout.Box(
                 contentAlignment = androidx.compose.ui.Alignment.CenterStart,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
                     .clip(org.grimmoir.lunera.ui.component.shapes.ContinuousRoundedRectangle(percent = 50))
-                    .background(Color.White.copy(alpha = if (automatic) 0.35f else 0.12f))
-                    .clickable {
+                    .background(Color.White.copy(alpha = if (automatic) 0.14f else 0.12f))
+                    .routeControl(automatic) {
                         service?.setPreferredAudioDevice(null)
                         reload()
-                        onDismiss()
+                        preferred = service?.preferredDeviceId
+                        readVolume()
                     },
             ) {
                 if (automatic) {
                     androidx.compose.foundation.layout.Box(
-                        Modifier.fillMaxWidth((routeVolume / maxSystemVolume).coerceIn(0f, 1f))
+                        Modifier.fillMaxWidth(fraction)
                             .fillMaxHeight()
-                            .background(Color.White),
+                            .background(Color.White.copy(alpha = .22f)),
                     )
                 }
                 androidx.compose.foundation.layout.Row(
@@ -357,21 +406,21 @@ fun V2RoutePopover(
                         symbol = org.grimmoir.lunera.ui.component.sf("speaker.wave.2.fill"),
                         contentDescription = null,
                         size = 20.dp,
-                        tint = if (automatic) Color.Black else Color.White.copy(alpha = 0.82f),
+                        tint = if (automatic) Color.White else Color.White.copy(alpha = 0.82f),
                     )
                     androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
                     org.grimmoir.lunera.ui.ios.compat.Text(
                         "Automatic",
-                        color = if (automatic) Color.Black else Color.White,
+                        color = if (automatic) Color.White else Color.White,
                         fontSize = 17.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
                     )
-                    if (automatic) org.grimmoir.lunera.ui.ios.component.IosCheckmark(color = Color.Black)
+                    if (automatic) org.grimmoir.lunera.ui.ios.compat.Text(percent, color = Color.White, fontSize = 15.sp)
                 }
             }
             devices.forEach { device ->
-                val active = device.isActive
+                val active = device.deviceId == preferred
                 val selected = active && !automatic
                 androidx.compose.foundation.layout.Box(
                     contentAlignment = androidx.compose.ui.Alignment.CenterStart,
@@ -379,17 +428,19 @@ fun V2RoutePopover(
                         .fillMaxWidth()
                         .height(48.dp)
                         .clip(org.grimmoir.lunera.ui.component.shapes.ContinuousRoundedRectangle(percent = 50))
-                        .background(Color.White.copy(alpha = if (selected) 0.35f else 0.12f))
-                        .clickable {
+                        .background(Color.White.copy(alpha = if (selected) 0.14f else 0.12f))
+                        .routeControl(selected) {
                             service?.setPreferredAudioDevice(device.deviceId)
-                            onDismiss()
+                            preferred = service?.preferredDeviceId
+                            reload()
+                            readVolume()
                         },
                 ) {
                     if (selected) {
                         androidx.compose.foundation.layout.Box(
-                            Modifier.fillMaxWidth((routeVolume / maxSystemVolume).coerceIn(0f, 1f))
+                            Modifier.fillMaxWidth(fraction)
                                 .fillMaxHeight()
-                                .background(Color.White)
+                                .background(Color.White.copy(alpha = .22f))
                         )
                     }
                     androidx.compose.foundation.layout.Row(
@@ -400,31 +451,21 @@ fun V2RoutePopover(
                             symbol = org.grimmoir.lunera.ui.component.sf(deviceIcons.symbol(device.name, device.type)),
                             contentDescription = null,
                             size = 20.dp,
-                            tint = if (selected) Color.Black else Color.White.copy(alpha = 0.82f),
+                            tint = if (selected) Color.White else Color.White.copy(alpha = 0.82f),
                         )
                         androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
                         org.grimmoir.lunera.ui.ios.compat.Text(
                             deviceNames.displayName(device.name),
-                            color = if (selected) Color.Black else Color.White,
+                            color = if (selected) Color.White else Color.White,
                             fontSize = 17.sp,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             maxLines = 1,
                             modifier = Modifier.weight(1f),
                         )
-                        if (selected) org.grimmoir.lunera.ui.ios.component.IosCheckmark(color = Color.Black)
+                        if (selected) org.grimmoir.lunera.ui.ios.compat.Text(percent, color = Color.White, fontSize = 15.sp)
                     }
                 }
             }
-            org.grimmoir.lunera.core.VolumeControlRow(
-                label = stringResource(R.string.volume),
-                icon = androidx.compose.material.icons.Icons.Filled.VolumeUp,
-                volume = routeVolume,
-                maxVolume = maxSystemVolume,
-                onVolumeChange = { newVolume ->
-                    routeVolume = newVolume
-                    audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, newVolume.toInt(), 0)
-                },
-            )
             org.grimmoir.lunera.ui.ios.compat.Text(
                 stringResource(R.string.v2_route_more),
                 color = Color.White.copy(alpha = 0.6f),

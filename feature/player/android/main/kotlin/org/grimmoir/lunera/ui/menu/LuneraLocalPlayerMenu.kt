@@ -142,7 +142,10 @@ fun LuneraLocalPlayerMenu(metadata: MediaMetadata, onDismiss: () -> Unit, player
     LaunchedEffect(metadata.id) { vm.begin(metadata) }
     LaunchedEffect(state.done) { if (state.done) { connection?.service?.refreshLuneraMetadata(metadata.id); vm.consumeDone(); onDismiss() } }
     if (tempo) TempoPitchDialog { tempo = false }
-    if (addPlaylist) org.grimmoir.lunera.ui.screens.library.LocalAddToPlaylistDialog(listOf(metadata.id)) { addPlaylist = false }
+    if (addPlaylist) {
+        org.grimmoir.lunera.ui.screens.library.LocalAddToPlaylistDialog(listOf(metadata.id)) { onDismiss() }
+        return
+    }
     if (addQueue) LocalSavedQueues(metadata.id) { addQueue = false }
     if (info) IosPageSheet(title = "Song info", onDismiss = { info = false }) { org.grimmoir.lunera.ui.utils.ShowMediaInfo(metadata.id) }
     if (edit) IosPageSheet(title = "Edit tags", onDismiss = { edit = false }) {

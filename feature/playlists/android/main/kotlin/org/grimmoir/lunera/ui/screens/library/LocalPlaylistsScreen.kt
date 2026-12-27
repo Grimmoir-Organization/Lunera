@@ -111,7 +111,7 @@ private fun CollectionRow(title: String, subtitle: String, symbol: String, onCli
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             SymbolIcon(sf(symbol), null, size = 24.dp, tint = if (symbol == "heart.fill") AppTheme.colorScheme.primary else AppTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) { Text(title, style = AppTheme.typography.titleMedium); Text(subtitle, style = AppTheme.typography.bodySmall, color = AppTheme.colorScheme.onSurfaceVariant) }
+            Column(Modifier.weight(1f)) { Text(title, style = AppTheme.typography.titleMedium, color = AppTheme.colorScheme.onSurface); Text(subtitle, style = AppTheme.typography.bodySmall, color = AppTheme.colorScheme.onSurfaceVariant) }
             SymbolIcon(sf("chevron.right"), null, size = 16.dp)
         }
     }
@@ -148,6 +148,9 @@ fun LocalCollectionScreen(navController: NavController, id: String, filterKind: 
     if (rename) AlertDialog(onDismissRequest = { rename = false }, title = { Text("Rename playlist") }, text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { playlist?.playlist?.let { db.query { update(it.copy(name = name.trim())) } }; rename = false }) { Text("Save") } }, dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } })
     if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete playlist?") }, text = { Text("Your audio files will stay on this device") }, confirmButton = { TextButton(onClick = { playlist?.playlist?.let { db.query { delete(it) } }; deleting = false; navController.popBackStack() }) { Text("Delete", color = AppTheme.colorScheme.error) } }, dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
     if (adding) LocalSongPicker(existing = songs.map { it.id }.toSet(), onDismiss = { adding = false }, onSelected = { ids -> scope.launch { appendLocalSongs(db, id, ids); adding = false } })
+    val feedback = remember(id) { SnackbarHostState() }
+    val editable = !favourites && !filteredCollection
+    Box(Modifier.fillMaxSize()) {
     LocalSongsScreen(navController, songs, "${filterKind ?: "playlist"}:$id", title,
         art = playlist?.playlist?.thumbnailUrl, actions = {
             if (!favourites && !filteredCollection) FlowRow {
@@ -156,16 +159,49 @@ fun LocalCollectionScreen(navController: NavController, id: String, filterKind: 
                 TextButton(onClick = { deleting = true }) { Text("Delete") }
             }
             if (songs.isEmpty()) Text(if (favourites) "Tap the heart on a song to find it here" else "Add songs to this playlist", modifier = Modifier.padding(vertical = 32.dp))
-        }, rowActions = { song, custom ->
-                if (custom && !favourites && !filteredCollection) {
-                    val position = maps.indexOfFirst { it.song.id == song.id }
-                    IconButton(enabled = position > 0, onClick = {
-                        val previous = maps[position - 1].map; val current = maps[position].map
-                        db.transaction { update(current.copy(position = previous.position)); update(previous.copy(position = current.position)) }
-                    }) { SymbolIcon(sf("arrow.up"), "Move up") }
+        },
+        onMoveTrack = if (!editable) null else { track, destination ->
+            db.transaction {
+                val rows = playlistSongMaps(id, 0).toMutableList()
+                val from = rows.indexOfFirst { it.songId == track }
+                val to = rows.indexOfFirst { it.songId == destination }
+                if (from >= 0 && to >= 0) {
+                    rows.add(to, rows.removeAt(from))
+                    rows.forEachIndexed { i, row -> if (row.position != i) update(row.copy(position = i)) }
                 }
-                if (!filteredCollection) IconButton(onClick = { if (favourites) db.query { update(song.song.localToggleLike()) } else maps.firstOrNull { it.song.id == song.id }?.let { db.query { delete(it.map) } } }) { SymbolIcon(sf(if (favourites) "heart.fill" else "minus.circle"), if (favourites) "Remove from Favourites" else "Remove from playlist") }
+            }
+        },
+        onRemoveTrack = if (!editable) null else { track ->
+            scope.launch {
+                val removed = withContext(Dispatchers.IO) {
+                    var old: PlaylistSongMap? = null
+                    db.withTransaction {
+                        old = playlistSongMaps(id, 0).firstOrNull { it.songId == track }
+                        old?.let { delete(it) }
+                    }
+                    old
+                } ?: return@launch
+                feedback.currentSnackbarData?.dismiss()
+                if (feedback.showSnackbar("Removed from playlist", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                    db.transaction {
+                        val rows = playlistSongMaps(id, 0)
+                        if (rows.none { it.songId == track }) {
+                            rows.filter { it.position >= removed.position }.asReversed().forEach {
+                                update(it.copy(position = it.position + 1))
+                            }
+                            insert(removed)
+                        }
+                    }
+                }
+            }
+        },
+        rowActions = { song, _ ->
+            if (favourites && !filteredCollection) IconButton(onClick = { db.query { update(song.song.localToggleLike()) } }) {
+                SymbolIcon(sf("heart.fill"), "Remove from Favourites")
+            }
         })
+        SnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = insets.calculateBottomPadding() + 16.dp))
+    }
 }
 
 @Composable
@@ -180,7 +216,7 @@ private fun LocalSongPicker(existing: Set<String>, onDismiss: () -> Unit, onSele
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 items(songs.filter { it.id !in existing && it.song.title.contains(search, true) }, key = { it.id }) { song ->
                     Row(Modifier.fillMaxWidth().toggleable(value = song.id in selected, role = Role.Checkbox, onValueChange = { checked -> selected = if (checked) selected + song.id else selected - song.id }).heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(song.id in selected, null); Spacer(Modifier.width(8.dp)); Text(song.song.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Checkbox(song.id in selected, null); Spacer(Modifier.width(8.dp)); Text(song.song.title, color = AppTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -188,24 +224,109 @@ private fun LocalSongPicker(existing: Set<String>, onDismiss: () -> Unit, onSele
     }, confirmButton = { TextButton(enabled = selected.isNotEmpty(), onClick = { onSelected(selected.toList()) }) { Text("Add (${selected.size})") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocalAddToPlaylistDialog(songIds: List<String>, onDismiss: () -> Unit) {
     val db = LocalDatabase.current.get()
+    val context = LocalContext.current
     val lists by remember(db) { db.playlists(PlaylistSortType.CREATE_DATE, false) }.collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
+    val ids = remember(songIds) { songIds.distinct() }
+    val track by remember(ids) { db.song(ids.firstOrNull()) }.collectAsStateWithLifecycle(null)
+    val counts by produceState<Map<String, Int>?>(null, ids, lists) {
+        value = withContext(Dispatchers.IO) {
+            ids.flatMap { db.playlistSongMaps(it).map { row -> row.playlistId }.distinct() }.groupingBy { it }.eachCount()
+        }
+    }
+    var selected by remember(ids) { mutableStateOf(emptySet<String>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var creationDefault by remember { mutableStateOf<String?>(null) }
-    fun add(id: String?, name: String? = null) { if (busy) return; busy = true; scope.launch {
-        runCatching { val target = id ?: createLocalPlaylist(db, name).id; appendLocalSongs(db, target, songIds) }.onSuccess { onDismiss() }.onFailure { error = "Could not add songs" }
-        busy = false
-    } }
-    creationDefault?.let { initial -> PlaylistNameDialog(initial, busy, error, { creationDefault = null; error = null }, { name -> add(null, name) }) }
-    if (creationDefault == null) AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text("Add to playlists") }, text = {
-        LazyColumn(Modifier.heightIn(max = 360.dp)) {
-            item { TextButton(enabled = !busy, onClick = { error = null; creationDefault = nextLocalPlaylistName(lists.map { it.playlist.name }) }) { Text("Create playlist") } }
-            items(lists.filter { it.playlist.browseId == null }, key = { it.id }) { list -> TextButton(enabled = !busy, onClick = { add(list.id) }, modifier = Modifier.fillMaxWidth()) { Text(list.playlist.name) } }
-            error?.let { item { Text(it, color = AppTheme.colorScheme.error) } }
+    var creating by remember { mutableStateOf(false) }
+    val colors = AppTheme.colorScheme
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !busy })
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheet,
+        containerColor = colors.surface, contentColor = colors.onSurface) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+            Text("Add to playlists", style = AppTheme.typography.titleLarge, color = colors.onSurface)
+            Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                val title = if (ids.size == 1) track?.song?.title.orEmpty() else "${ids.size} songs"
+                if (ids.size == 1) coil3.compose.AsyncImage(model = track?.song?.thumbnailUrl,
+                    contentDescription = null, modifier = Modifier.size(44.dp))
+                Column(Modifier.padding(start = 10.dp)) {
+                    Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurface)
+                    if (ids.size == 1) Text(track?.artists?.joinToString { it.name }.orEmpty().ifBlank { "Unknown artist" },
+                        color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            TextButton(enabled = !busy, onClick = { error = null; creating = true }) { Text("+  Create new playlist") }
+            HorizontalDivider()
+            LazyColumn(Modifier.weight(1f, fill = false)) {
+                items(lists.filter { it.playlist.browseId == null }, key = { it.id }) { list ->
+                    val count = counts?.get(list.id) ?: 0
+                    val existing = count == ids.size
+                    val checked = existing || list.id in selected
+                    Row(Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox,
+                        enabled = !busy && !existing && counts != null,
+                        onValueChange = { selected = if (it) selected + list.id else selected - list.id })
+                        .padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SymbolIcon(sf("music.note.list"), null, tint = colors.onSurfaceVariant)
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(list.playlist.name, color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val hint = when {
+                                existing -> " · Already added"
+                                count > 0 -> " · $count already added"
+                                else -> ""
+                            }
+                            Text("${list.songCount} songs$hint", color = colors.onSurfaceVariant, style = AppTheme.typography.bodySmall)
+                        }
+                        Checkbox(checked, null, enabled = !existing && !busy)
+                    }
+                }
+            }
+            error?.let { Text(it, color = colors.error) }
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") }
+                Button(enabled = !busy && selected.isNotEmpty(), onClick = {
+                    if (!busy) {
+                        busy = true
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    db.withTransaction {
+                                        val valid = ids.filter { song(it).first()?.song?.isLocal == true }
+                                        check(valid.size == ids.size)
+                                        for (target in selected) {
+                                            check(playlist(target).first() != null)
+                                            val existing = playlistSongIds(target).toSet()
+                                            var next = (playlistSongMaps(target, 0).lastOrNull()?.position ?: -1) + 1
+                                            valid.filterNot { it in existing }.forEach {
+                                                insert(PlaylistSongMap(playlistId = target, songId = it, position = next++))
+                                            }
+                                        }
+                                    }
+                                }
+                            }.onSuccess {
+                                val message = if (selected.size == 1) "Added to " + lists.firstOrNull { it.id in selected }?.playlist?.name.orEmpty()
+                                    else "Added to ${selected.size} playlists"
+                                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            }.onFailure { error = "Could not add songs. Try again." }
+                            busy = false
+                        }
+                    }
+                }) { Text("OK") }
+            }
         }
-    }, confirmButton = {}, dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } })
+    }
+    if (creating) PlaylistNameDialog(nextLocalPlaylistName(lists.map { it.playlist.name }), busy, error, { creating = false }) { name ->
+        busy = true
+        scope.launch {
+            runCatching { createLocalPlaylist(db, name) }.onSuccess {
+                selected = selected + it.id
+                creating = false
+            }.onFailure { error = "Could not create playlist" }
+            busy = false
+        }
+    }
 }

@@ -1,34 +1,20 @@
 {
-  "description": "Lunera 2.2.0.4 · Build 20125",
+  "description": "Lunera 2.2.0.5 · Build 20126",
   "image": "",
   "changelog": [
     {
-      "title": "Update notifications",
+      "title": "Playlists",
       "items": [
-        "Lunera can detect future builds with the same version name when a build number is published.",
-        "Background checks retry temporary failures. Updates shows the last successful background check and your installed build."
+        "Drag the two lines beside a track to change its position in manual order.",
+        "Swipe firmly to the right to remove a track from a playlist. Tap Undo to restore it.",
+        "Check one or more playlists and press OK to add tracks. Existing memberships are marked.",
+        "Playlist names follow your light or dark theme."
       ]
     },
     {
-      "title": "Playback and History",
+      "title": "Audio output",
       "items": [
-        "Reopen Lunera with your last queue paused when queue saving is enabled.",
-        "Closing the media controls captures the active listen. History lets more wallpaper show through.",
-        "Each song appears once under its latest play date. Listening Insights still counts every play on its original date."
-      ]
-    },
-    {
-      "title": "Offline lyrics",
-      "items": [
-        "Check for nearby lyric files again when you return to a song. Manual imports and edits take priority once saved.",
-        "Switch between editing text and syncing lines. Sync skips LRC headers and empty timing cues.",
-        "Closing the lyrics editor or collapsing the player clears the lyrics menu so it stays off All Songs."
-      ]
-    },
-    {
-      "title": "Folders and playlists",
-      "items": [
-        "Song menus stay aligned. Scroll the final rows above Focus and Shuffle."
+        "Slide across the active output to adjust media volume. Its percentage follows the phone’s media volume buttons."
       ]
     }
   ]
