@@ -1,0 +1,201 @@
+name: Verify 20127 to 20128 in place
+on:
+  push:
+    branches: [verify/playlist-20128]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check signed upgrades
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v2.2.0.5 -p 'Lunera-2.2.0.5.apk'
+          mv Lunera-2.2.0.5.apk previous.apk
+          echo "4b428439e936631dde5c31c2b3577ffab09274cba1b8b1f0663b3edc2156d82d  previous.apk" | sha256sum -c -
+          jq -er '.parts[]' reissue.json >parts
+          while read -r part; do
+            [[ "$part" =~ ^[0-9a-f]{40}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$part" --jq .content </dev/null | base64 -d >> patch.apk
+          done <parts
+          echo "$(jq -er .sha256 reissue.json)  patch.apk" | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for file in previous.apk patch.apk; do
+            "$signer" verify --print-certs "$file" | grep -F '54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640'
+          done
+          sudo chmod 666 /dev/kvm
+          cat >tools/device/patch_check.py <<'PYCODE'
+          from preview import *
+          Path('evidence').mkdir(exist_ok=True)
+          try:
+              assert shell("getprop", "ro.kernel.qemu").strip() == "1"
+              populate()
+              # Leave the previous build in the background, outside Android's stopped state.
+              launch()
+              shell("input", "keyevent", "3")
+              time.sleep(2)
+              assert b"Success" in adb("install", "-r", "patch.apk")
+              info = shell("dumpsys", "package", PACKAGE)
+              assert "versionCode=20128" in info and "versionName=2.2.0.5" in info
+              launch()
+              snap("welcome25")
+              if hits("^OK$"): tap("^OK$")
+              snap("upgraded")
+              assert hits("9 songs")
+              tap("^Playlists$")
+              snap("dark")
+              tap("^Create playlist$")
+              snap("new")
+              tap("^Create$")
+              snap("detail")
+              tap("^Add songs$")
+              snap("picker")
+              for i in range(3): tap("^Echo$", i)
+              tap("^Track03$")
+              snap("checked")
+              tap(r"Add \(4\)")
+              snap("order")
+              def handles():
+                  return sorted(hits("^Reorder "),key=lambda t:t[2])
+              assert len(handles()) == 4
+              tap("^Sort$")
+              snap("sortmenu")
+              tap("Artist|^Name$|^Title$")
+              snap("sorted")
+              if hits("^Ascending$|^Descending$") and not hits("^Reset$"):
+                  back()
+                  snap("sortedclosed")
+              assert hits("^Reset$") and len(handles()) == 4
+              print("Verified drag handles are visible in sorted view")
+              _,x,y = next(h for h in handles() if "Track03" in h[0])
+              if y == handles()[0][2]:
+                  touch("swipe",x,y,x,handles()[-1][2]+16,1000)
+                  snap("tomiddle")
+                  assert "Track03" in handles()[-1][0]
+                  _,x,y = handles()[-1]
+              touch("swipe",x,y,x,handles()[0][2]-20,1100)
+              snap("reordered")
+              assert "Track03" in handles()[0][0]
+              print("Verified drag between first and last")
+              y = handles()[0][2]
+              touch("swipe",160,y,295,y,320)
+              snap("short")
+              assert len(handles()) == 4
+              shell('input','swipe',130,y,674,y,480)
+              time.sleep(.4)
+              import walkthrough as ui
+              xml = adb("exec-out","uiautomator","dump","/dev/tty").decode()
+              undo = re.search(r'text="Undo"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',xml)
+              assert undo, "No Undo"
+              assert xml.count("Reorder ") == 3
+              left,top,right,bottom = map(int,undo.groups())
+              touch("tap",(left+right)//2,(top+bottom)//2)
+              snap("restored")
+              assert len(handles()) == 4 and "Track03" in handles()[0][0]
+              print("Verified short swipe, removal and Undo")
+              shell("am","force-stop",PACKAGE)
+              launch()
+              snap("return")
+              if not hits("Reorder "):
+                  if not hits("^Playlist 1$"): tap("^Playlists$"); snap("playlists")
+                  tap("^Playlist 1$")
+                  snap("saved")
+              assert "Track03" in handles()[0][0]
+              print("Verified persistent order")
+              tap("Song options",0)
+              snap("menu")
+              tap("^Add to playlists$")
+              snap("member")
+              assert hits("Already added")
+              tap("^Cancel$")
+              snap("cancel")
+              back()
+              snap("root")
+              if not hits("^All songs$"): touch("tap",85,1500); snap("home")
+              if hits("^All songs$"): tap("^All songs$",-1)
+              snap("songs")
+              def choose():
+                  y=hits("^Track04$")[0][2]
+                  touch("tap",*min(hits("Song options"),key=lambda t:abs(t[2]-y))[1:])
+                  snap("addmenu")
+                  tap("^Add to playlists$")
+                  snap("dest")
+                  assert not hits("Already added")
+                  tap("^Playlist 1$")
+              choose()
+              tap("^Cancel$")
+              snap("cancelled")
+              choose()
+              tap("^OK$")
+              snap("added")
+              tap("^Playlists$")
+              snap("updated")
+              assert hits("5 songs")
+              print("Verified membership, Cancel and OK")
+              shell("cmd","uimode","night","no")
+              time.sleep(3)
+              snap("light")
+              if not hits("Playlists"): launch(); snap("resumed")
+              mini = [n for n in hits("Track03") if n[2] > 1100]
+              if mini: touch("tap",*mini[-1][1:])
+              else: touch("tap",290,1380)
+              snap("player")
+              if hits("^Audio Device$|^Speaker$"):
+                  if hits("^Play$"): tap("^Play$"); snap("playing")
+                  tap("^Audio Device$|^Speaker$")
+                  snap("route")
+                  assert hits("^Automatic$") and not hits("^Volume$")
+                  hits_before=hits("^[0-9]+%$")[0][0]
+                  _,x,y = hits("^Automatic$")[0]
+                  touch("swipe",190,y,316,y,600)
+                  snap("volume")
+                  before=hits("^[0-9]+%$")[0][0]
+                  def media():
+                      result = shell("cmd","media_session","volume","--stream","3","--get")
+                      print("System media", result)
+                      return re.search(r"volume is (\d+) in range \[\d+\.\.(\d+)\]",result)
+                  start=media()
+                  assert 0 < int(before[:-1])-int(hits_before[:-1]) < 35
+                  touch("keyevent",24)
+                  time.sleep(4)
+                  snap("button")
+                  after=hits("^[0-9]+%$")[0][0]
+                  end=media()
+                  if end: assert int(after[:-1])==round(int(end[1])*100/int(end[2]))
+                  assert before != after
+                  print("Verified inline volume",before,after)
+                  for step in [0,4,9,15]:
+                      shell("cmd","media_session","volume","--stream","3","--set",str(step))
+                      time.sleep(1)
+                      snap("level"+str(step))
+                      actual=media()
+                      if actual: assert int(hits("^[0-9]+%$")[0][0][:-1]) == round(int(actual[1])*100/int(actual[2]))
+                  print("Verified media level labels at multiple steps")
+              else: raise AssertionError("Check player coordinates")
+          finally:
+              Path("evidence/errors.txt").write_text(shell("logcat", "-d", "-b", "crash"))
+          assert PACKAGE not in Path("evidence/errors.txt").read_text()
+          PYCODE
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: python3 -u tools/device/patch_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walkthrough
+          path: evidence
+          retention-days: 2
