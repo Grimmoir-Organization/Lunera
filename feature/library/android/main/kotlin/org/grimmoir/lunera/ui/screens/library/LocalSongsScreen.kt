@@ -234,8 +234,20 @@ fun LocalSongsScreen(
     val displayed = if (finding) results.orEmpty() else if (manual) preview else visibleSongs
     val commit by rememberUpdatedState(onMoveTrack)
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var firstSongIndex by remember { mutableIntStateOf(0) }
+    fun moveToFinger(id: String) {
+        val info = lazyListState.layoutInfo
+        val from = preview.indexOfFirst { it.id == id }
+        val firstIndex = firstSongIndex
+        val closest = info.visibleItemsInfo.asSequence()
+            .filter { it.index - firstIndex in preview.indices }
+            .minByOrNull { kotlin.math.abs(it.offset + it.size / 2f - center) } ?: return
+        val to = closest.index - firstIndex
+        if (from >= 0 && to != from) preview = preview.toMutableList().apply { add(to, removeAt(from)) }
+    }
     fun finishMove(save: Boolean) {
         val id = moving ?: return
+        if (save) moveToFinger(id)
         val index = preview.indexOfFirst { it.id == id }
         val target = visibleSongs.getOrNull(index)?.id
         moving = null
@@ -257,14 +269,8 @@ fun LocalSongsScreen(
                 center > info.viewportEndOffset - edge -> (center - info.viewportEndOffset + edge).coerceAtMost(edge)
                 else -> 0f
             }
-            val hit = info.visibleItemsInfo.firstOrNull { center >= it.offset && center < it.offset + it.size }
-            if (hit != null && hit.key != id) {
-                val from = preview.indexOfFirst { it.id == id }
-                val to = preview.indexOfFirst { it.id == hit.key }
-                if (from >= 0 && to >= 0 && (center - hit.offset - hit.size / 2f) * (to - from) >= 0) {
-                    preview = preview.toMutableList().apply { add(to, removeAt(from)) }
-                }
-            }
+            if (moving != id) break
+            moveToFinger(id)
             if (speed != 0f) lazyListState.scrollBy(speed * .13f)
         }
     }
@@ -470,6 +476,7 @@ fun LocalSongsScreen(
                             detectVerticalDragGestures(
                                 onDragStart = {
                                     lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == song.id }?.let { row ->
+                                        firstSongIndex = row.index - preview.indexOfFirst { it.id == song.id }
                                         center = row.offset + row.size / 2f
                                         moving = song.id
                                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
