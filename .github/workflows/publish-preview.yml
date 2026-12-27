@@ -103,7 +103,7 @@ jobs:
               gh api --method DELETE "$api/assets/${previous[$file]}" --silent
             done
           else
-            gh release create "v$version" "${assets[@]}" --prerelease --latest=false --target "$target" --title "Lunera $version Preview" --notes-file notes.md
+            gh release create "v$version" "${assets[@]}" --prerelease --latest=false --target "$target" --title "Lunera $version Preview ($code)" --notes-file notes.md
           fi
           gh api "repos/$GH_REPO/releases/tags/v$version" >published.json
           jq -e --arg apk "$apk" --arg sha "sha256:$digest" '
