@@ -472,7 +472,10 @@ fun LocalSongsScreen(
                         .then(if (lifted || offset > 0f) Modifier.background(AppTheme.colorScheme.surface) else Modifier),
                         verticalAlignment = Alignment.CenterVertically) {
                     if (manual) {
-                        Box(Modifier.size(40.dp, 48.dp).semantics {
+                        // Share the leading artwork gutter with the invisible drag target.
+                        Box(Modifier.width(20.dp).zIndex(1f)
+                            .wrapContentWidth(Alignment.Start, unbounded = true)
+                            .size(48.dp).semantics {
                             contentDescription = "Reorder " + song.song.title
                             customActions = listOfNotNull(
                                 displayed.getOrNull(index - 1)?.let { CustomAccessibilityAction("Move up") { commit(displayed.toMutableList().apply { add(index - 1, removeAt(index)) }); true } },
@@ -494,10 +497,11 @@ fun LocalSongsScreen(
                                 center = (center + dy).coerceIn(0f, lazyListState.layoutInfo.viewportEndOffset.toFloat() - 1f)
                             }
                         }, contentAlignment = Alignment.Center) {
-                            val ink = AppTheme.colorScheme.onSurface
-                            androidx.compose.foundation.Canvas(Modifier.size(21.dp, 11.dp)) {
-                                for (y in listOf(.2f, .8f)) drawLine(ink, androidx.compose.ui.geometry.Offset(0f, size.height*y),
-                                    androidx.compose.ui.geometry.Offset(size.width, size.height*y), 2.6.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                            val ink = AppTheme.colorScheme.onSurface.copy(alpha = .62f)
+                            androidx.compose.foundation.Canvas(Modifier.offset(x = 8.dp).size(12.dp, 6.dp)) {
+                                val stroke = 1.4.dp.toPx()
+                                for (y in listOf(.18f, .82f)) drawLine(ink, androidx.compose.ui.geometry.Offset(stroke / 2, size.height*y),
+                                    androidx.compose.ui.geometry.Offset(size.width - stroke / 2, size.height*y), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
                             }
                         }
                     }

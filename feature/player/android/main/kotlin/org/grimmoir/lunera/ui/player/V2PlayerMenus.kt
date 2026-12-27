@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.layout.width
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
@@ -281,9 +285,32 @@ fun V2OptionsMenuHost(
     )
 }
 
+// Clip the same label and icon at the volume boundary. This also works
+// when the fill crosses a letter and keeps a single accessibility node.
+private fun Modifier.volumeFill(fraction: Float): Modifier = drawWithCache {
+    val edge = (size.width * fraction).roundToInt().toFloat()
+    val ink = Paint().apply { colorFilter = ColorFilter.tint(Color.Black) }
+    val filled = androidx.compose.ui.geometry.Rect(0f, 0f, edge, size.height)
+    onDrawWithContent {
+        if (edge < size.width) clipRect(left = edge) {
+            this@onDrawWithContent.drawContent()
+        }
+        if (edge > 0f) clipRect(right = edge) {
+            drawRect(Color.White)
+            val canvas = drawContext.canvas
+            canvas.saveLayer(filled, ink)
+            try {
+                this@onDrawWithContent.drawContent()
+            } finally {
+                canvas.restore()
+            }
+        }
+    }
+}
+
 /**
  * Output picker: a dark glass panel over the route button, with a now-playing header and
- * one capsule per output. The active output shows the current volume and a check mark.
+ * one capsule per output. The active output shows a white volume fill and live percentage.
  */
 @Composable
 fun V2RoutePopover(
@@ -408,16 +435,11 @@ fun V2RoutePopover(
                         readVolume()
                     },
             ) {
-                if (automatic) {
-                    androidx.compose.foundation.layout.Box(
-                        Modifier.fillMaxWidth(fraction)
-                            .fillMaxHeight()
-                            .background(Color.White.copy(alpha = .32f)),
-                    )
-                }
                 androidx.compose.foundation.layout.Row(
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                        .then(if (automatic) Modifier.volumeFill(fraction) else Modifier)
+                        .padding(horizontal = 16.dp),
                 ) {
                     org.grimmoir.lunera.ui.component.SymbolIcon(
                         symbol = org.grimmoir.lunera.ui.component.sf("speaker.wave.2.fill"),
@@ -428,7 +450,7 @@ fun V2RoutePopover(
                     androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
                     org.grimmoir.lunera.ui.ios.compat.Text(
                         "Automatic",
-                        color = if (automatic) Color.White else Color.White,
+                        color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
@@ -453,16 +475,11 @@ fun V2RoutePopover(
                             readVolume()
                         },
                 ) {
-                    if (selected) {
-                        androidx.compose.foundation.layout.Box(
-                            Modifier.fillMaxWidth(fraction)
-                                .fillMaxHeight()
-                                .background(Color.White.copy(alpha = .32f))
-                        )
-                    }
                     androidx.compose.foundation.layout.Row(
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                        .then(if (selected) Modifier.volumeFill(fraction) else Modifier)
+                        .padding(horizontal = 16.dp),
                     ) {
                         org.grimmoir.lunera.ui.component.SymbolIcon(
                             symbol = org.grimmoir.lunera.ui.component.sf(deviceIcons.symbol(device.name, device.type)),
@@ -473,7 +490,7 @@ fun V2RoutePopover(
                         androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
                         org.grimmoir.lunera.ui.ios.compat.Text(
                             deviceNames.displayName(device.name),
-                            color = if (selected) Color.White else Color.White,
+                            color = Color.White,
                             fontSize = 17.sp,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             maxLines = 1,
