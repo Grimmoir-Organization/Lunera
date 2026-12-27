@@ -1,0 +1,52 @@
+name: Promote tested Lunera 2.2.0.5 build 20128
+on:
+  push:
+    branches: [preview/publish]
+    paths: [.github/workflows/stable-20128.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Preserve tested artifacts and mark latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          tag=v2.2.0.5
+          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = 820acf513be426b1fa07ddd6528f5a2cc2d9bb55
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = e7e25e6c1abea4aee0c4d4c961f2810c59d36db9
+          test "$(gh api "$repo/releases/latest" --jq .tag_name)" = v2.2.0.4
+          for id in 52164833194 52152559314 52150407596 52153519768; do
+            test "$(gh api "$repo/actions/runs/$id" --jq .conclusion)" = success
+          done
+          gh api "$repo/releases/tags/$tag" >before.json
+          jq -e '.prerelease and (.draft|not) and (.assets|length==3) and any(.assets[]; .name=="Lunera-2.2.0.5.apk" and .digest=="sha256:342cd821d1f69d216fb1df71bc7ae592a87a6ed450ded00e099ea0e95b109995") and any(.assets[]; .name=="Lunera-2.2.0.4-to-2.2.0.5.lpatch" and .digest=="sha256:fcb1108965dcbd2cfecbd53b364f37d55d9b6da42fe7754aed36fef9fd671008") and any(.assets[]; .name=="changelog.json" and .digest=="sha256:de0f3906e2b1d0862ccc4fa1eb8d13f689f00cb1fd8ceb6f4fabe01a5912e30f")' before.json
+          cat >notes.md <<'EOF'
+          **Stable release · Build 20128** · Android 8.0+
+
+          - **Playlists** now have a small two-line handle beside each cover. Drag a track to save a new order, even in a sorted playlist. Swipe firmly to the right to remove a track and tap **Undo** to restore it.
+          - **Add to playlists** shows existing memberships. Select one or more playlists and press **OK** to save. Playlist names follow the current theme.
+          - **Audio output** lets you slide across the active device row to change media volume. Its white fill and contrasting labels show the level Android accepts.
+          - **Software Update** opens the details page when you tap the banner. Press **Update** to begin. You can leave and return to the same download.
+          
+          ### Stable installation
+          
+          - **From 2.2.0.4 build 20125** — Open **Settings → Software Update → Check for updates** and tap **Update**. The patch is 17.96 MB. The full APK is 89.63 MB.
+          - **Already on 2.2.0.5 build 20128** — You have the stable APK. Check for updates once online to refresh the label.
+          - **On 2.2.0.5 build 20126 or 20127** — Install the full signed APK over your existing app. Keep Lunera installed to preserve your data.
+
+          [Download the signed APK](https://github.com/Grimmoir-Organization/Lunera/releases/download/v2.2.0.5/Lunera-2.2.0.5.apk). The .lpatch file is for Lunera’s updater only.
+
+          **Migrating from 1.8.3** — The signing certificate changed. Back up data before removing an older installation. Uninstalling can erase playlists, history and settings.
+          EOF
+          gh release edit "$tag" --title "Lunera 2.2.0.5 (20128)" --notes-file notes.md --prerelease=false --latest
+          gh api "$repo/releases/latest" >after.json
+          jq -e --slurpfile prev before.json '.tag_name=="v2.2.0.5" and (.prerelease|not) and (.draft|not) and .id==$prev[0].id and ([.assets[]|[.id,.digest,.browser_download_url]]|sort)==([$prev[0].assets[]|[.id,.digest,.browser_download_url]]|sort)' after.json
+          jq -r '"Latest stable " + .html_url + " " + .name, (.assets[]|.browser_download_url+" "+.digest)' after.json
+          gh api "$repo/releases" | jq -e 'any(.[]; .tag_name=="v2.2.0.5" and .prerelease==false and .draft==false)'
+          echo Verified stable feed and unchanged assets
