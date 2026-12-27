@@ -1,26 +1,19 @@
 {
-  "description": "Lunera 2.2.0.5 · Build 20128",
+  "description": "Lunera 2.2.0.6 · Build 20129",
   "image": "",
   "changelog": [
     {
-      "title": "Playlists",
+      "title": "Select multiple songs",
       "items": [
-        "Drag the smaller two-line handle beside the artwork even when a playlist is sorted. The new order is saved automatically.",
-        "Swipe firmly to the right to remove a track from a playlist. Tap Undo to restore it.",
-        "Check one or more playlists and press OK to add tracks. Existing memberships are marked.",
-        "Playlist names follow your light or dark theme."
+        "Long-press a song to start selecting. Tap other songs or long-press a second song to select a range.",
+        "Select all follows the current list or search results. Press Back to cancel."
       ]
     },
     {
-      "title": "Audio output",
+      "title": "Actions for selected songs",
       "items": [
-        "The active output bar fills in solid white with dark text. Slide anywhere on the bar. Dragging adjusts the percentage relative to the current level. On release the bar shows the media step Android accepted."
-      ]
-    },
-    {
-      "title": "Software Update",
-      "items": [
-        "Opening the update banner shows details. Press Update to start. Return to the page to see the same background download."
+        "Play, shuffle, play next, add to the queue or playlists, manage favourites and share selected songs.",
+        "Remove multiple songs from a playlist with confirmation. Your audio files stay on the device."
       ]
     }
   ]

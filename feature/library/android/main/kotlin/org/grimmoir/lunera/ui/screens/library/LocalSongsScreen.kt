@@ -91,7 +91,7 @@ import org.grimmoir.lunera.ui.component.SortPopupButton
 import org.grimmoir.lunera.ui.component.buildAlphabetSectionIndex
 import org.grimmoir.lunera.ui.menu.SongMenu
 import org.grimmoir.lunera.ui.theme.AppleTokens
-import org.grimmoir.lunera.ui.utils.bounceClick
+import org.grimmoir.lunera.ui.utils.combinedBounceClick
 import org.grimmoir.lunera.utils.listItemShape
 import org.grimmoir.lunera.utils.rememberEnumPreference
 import org.grimmoir.lunera.utils.rememberPreference
@@ -118,6 +118,7 @@ fun LocalSongsScreen(
     focusOnOpen: Boolean = false,
     openFind: Boolean = false,
     actions: @Composable () -> Unit = {},
+    editablePlaylistId: String? = null,
     onMoveTrack: ((List<String>) -> Unit)? = null,
     onRemoveTrack: ((String) -> Unit)? = null,
     rowActions: @Composable (Song, Boolean) -> Unit = { _, _ -> },
@@ -227,7 +228,11 @@ fun LocalSongsScreen(
             }
         }
     }
-    val manual = !finding && onMoveTrack != null
+    var selectedIds by remember(collectionKey) { mutableStateOf(emptySet<String>()) }
+    var anchor by remember(collectionKey) { mutableStateOf<String?>(null) }
+    var batch by remember(collectionKey) { mutableStateOf(emptyList<Song>()) }
+    val selecting = selectedIds.isNotEmpty()
+    val manual = !selecting && !finding && onMoveTrack != null
     var preview by remember(visibleSongs, manual) { mutableStateOf(visibleSongs) }
     var moving by remember(visibleSongs, manual) { mutableStateOf<String?>(null) }
     var center by remember { mutableFloatStateOf(0f) }
@@ -297,6 +302,25 @@ fun LocalSongsScreen(
     val requester = remember { FocusRequester() }
     fun closeSearch() { keyboard?.hide(); finding = false; query = "" }
     androidx.activity.compose.BackHandler(finding) { closeSearch() }
+    fun clearSelection() {
+        batch = emptyList()
+        selectedIds = emptySet()
+        anchor = null
+    }
+    val displayIds = remember(displayed) { displayed.map { it.id } }
+    LaunchedEffect(displayIds) {
+        if (selecting) {
+            selectedIds = selectedIds.intersect(displayIds.toHashSet())
+            if (selectedIds.isEmpty()) clearSelection()
+        }
+    }
+    fun toggleSelection(id: String) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+        anchor = if (id in selectedIds) id else null
+    }
+    androidx.activity.compose.BackHandler(selecting) { clearSelection() }
+    if (batch.isNotEmpty()) TrackActions(batch, editablePlaylistId,
+        onDismiss = { batch = emptyList() }, onDone = { clearSelection() })
     fun shuffleSongs() {
         playerConnection.playQueue(
             ListQueue(
@@ -354,7 +378,14 @@ fun LocalSongsScreen(
             end = pageInsets.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
             bottom = bottomSpace - fadeDepth / 2,
         )) {
-            if (finding) {
+            if (selecting) {
+                SelectionBar(selectedIds.size, displayIds.size, ::clearSelection, {
+                    if (selectedIds.size == displayIds.size) clearSelection()
+                    else selectedIds = displayIds.toSet()
+                }) {
+                    batch = displayed.filter { it.id in selectedIds }
+                }
+            } else if (finding) {
                 LaunchedEffect(Unit) { requester.requestFocus() }
                 Row(Modifier.padding(horizontal = 12.dp)
                     .fillMaxWidth().background(AppTheme.colorScheme.surface, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
@@ -391,13 +422,15 @@ fun LocalSongsScreen(
                 item(key = "header", contentType = "header") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter)) {
                         if (detail && !finding) {
-                            CollectionBanner(collectionKey, title, visibleSongs.size, art, chooseBanner) { navController.navigateUp() }
-                            actions()
+                            CollectionBanner(collectionKey, title, visibleSongs.size, art, chooseBanner) {
+                                if (selecting) clearSelection() else navController.navigateUp()
+                            }
+                            if (!selecting) actions()
                         }
                     }
                 }
 
-                if (detail && !finding) {
+                if (detail && !finding && !selecting) {
                     stickyHeader(key = "collection_controls") {
                         val pinned by remember { derivedStateOf { lazyListState.firstVisibleItemIndex > 0 } }
                         Box(if (pinned) Modifier.background(AppTheme.colorScheme.background) else Modifier) {
@@ -505,7 +538,7 @@ fun LocalSongsScreen(
                             }
                         }
                     }
-                    Box(Modifier.weight(1f).then(if (onRemoveTrack == null) Modifier else Modifier
+                    Box(Modifier.weight(1f).then(if (selecting || onRemoveTrack == null) Modifier else Modifier
                         .semantics { customActions = listOf(CustomAccessibilityAction("Remove from playlist") { remove?.invoke(song.id); true }) }
                         .pointerInput(song.id) {
                             detectHorizontalDragGestures(
@@ -531,7 +564,10 @@ fun LocalSongsScreen(
                         showDownloadIcon = false,
                         shape = listItemShape(index, displayed.size),
                         trailingContent = {
-                            Row {
+                            if (selecting) {
+                                androidx.compose.material3.Checkbox(checked = song.id in selectedIds,
+                                    onCheckedChange = { toggleSelection(song.id) })
+                            } else Row {
                             rowActions(song, custom)
                             IconButton(
                                 onClick = {
@@ -551,10 +587,20 @@ fun LocalSongsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .drawWithContent {
+                                if (song.id in selectedIds) drawRoundRect(highlightColor.copy(alpha = .16f), cornerRadius = CornerRadius(14.dp.toPx()))
                                 drawContent()
                                 if (focusedId == song.id) drawRoundRect(highlightColor.copy(alpha = 0.28f * pulse.value), cornerRadius = CornerRadius(14.dp.toPx()))
                             }
-                            .bounceClick {
+                            .combinedBounceClick(onLongClick = {
+                                keyboard?.hide()
+                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                selectedIds = selectedIds + selectionRange(displayIds, anchor, song.id)
+                                anchor = song.id
+                            }, onClick = tap@{
+                                if (selecting) {
+                                    toggleSelection(song.id)
+                                    return@tap
+                                }
                                 if (finding) keyboard?.hide()
                                 if (song.id == mediaMetadata?.id && AllSongsPolicy.sameQueue(songIds, playerConnection.player.mediaItemCount) {
                                         playerConnection.player.getMediaItemAt(it).mediaId
@@ -563,7 +609,7 @@ fun LocalSongsScreen(
                                 } else {
                                     val ordered = currentSongs
                                     val start = ordered.indexOfFirst { it.id == song.id }
-                                    if (start < 0) return@bounceClick
+                                    if (start < 0) return@tap
                                     playerConnection.playQueue(
                                         ListQueue(
                                             title = title,
@@ -572,7 +618,7 @@ fun LocalSongsScreen(
                                         ),
                                     )
                                 }
-                            },
+                            }),
                     )
                     }
                     }
@@ -581,14 +627,14 @@ fun LocalSongsScreen(
             }
         }
 
-        if (!finding && visibleSongs.isNotEmpty()) ListScrollRail(
+        if (!selecting && !finding && visibleSongs.isNotEmpty()) ListScrollRail(
             lazyListState = lazyListState,
             modifier = Modifier.padding(top = 52.dp),
             itemCount = visibleSongs.size,
             sectionIndexMap = sectionIndexMap,
         )
         HideOnScrollFAB(
-            visible = !finding && visibleSongs.isNotEmpty(),
+            visible = !selecting && !finding && visibleSongs.isNotEmpty(),
             lazyListState = lazyListState,
             icon = R.drawable.shuffle,
             onClick = { shuffleSongs() },
