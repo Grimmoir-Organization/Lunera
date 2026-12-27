@@ -1,0 +1,14 @@
+name: Inspect update entry points
+on:
+  push:
+    branches: [verify/update-20127]
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git grep -nE 'InstallRequest|startUpdateDownload|update_download"|navigate\("update"' -- '*.kt'
