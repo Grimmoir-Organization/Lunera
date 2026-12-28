@@ -67,15 +67,15 @@ jobs:
             assets+=("$patch")
             echo "The .lpatch file is for automatic updates only. For manual installation, use the APK." >>notes.md
           fi
-          if [[ "$version" == 2.2.0.5 && "$code" == 20128 ]]; then
+          if [[ "$version" == 2.2.0.6 && "$code" == 20130 ]]; then
             tag="v$version"
             api="repos/$GH_REPO/releases"
-            oldref=922ca04da186a5cc23665db8d2d447a360eefa03
+            oldref=228407844544debdb66e4accb0c0bccfb9e8585f
             test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$oldref"
-            test "$(gh api "repos/$GH_REPO/contents/reissue.json?ref=b09aece0caba8197e2715788f8a145e7ab45525f" --jq .content | base64 -d | jq -er .sha256)" = "$digest"
+            test "$(gh api "repos/$GH_REPO/contents/reissue.json?ref=787c1161fa8c90d66a268315c9b926ff54bfd1f1" --jq .content | base64 -d | jq -er .sha256)" = "$digest"
             gh api "$api/tags/$tag" >prior.json
-            jq -e '.prerelease and (.immutable | not) and (.assets|length==3) and any(.assets[]; .digest=="sha256:4b428439e936631dde5c31c2b3577ffab09274cba1b8b1f0663b3edc2156d82d")' prior.json
-            printf '\nBuild **20128** replaces previews 20126 and 20127. From stable 2.2.0.4, enable **Include pre-releases** for the **%.1f MB** patch. If already on 20126 or 20127, install the full signed APK over it without uninstalling.\n' "$(awk -v bytes="$(stat -c%s "$patch")" 'BEGIN {print bytes/1000000}')" >>notes.md
+            jq -e '.prerelease and (.immutable | not) and (.assets|length==3) and any(.assets[]; .digest=="sha256:b386bb51aacd8bcc17b9ed507d5a01b7ae5defd96d5361a5deed424b8d564f8d")' prior.json
+            printf '\nBuild **20130** replaces preview 20129. From stable 2.2.0.5, enable **Include pre-releases** for the **%.1f MB** patch. If already on 20129, install the full signed APK over it without uninstalling.\n' "$(awk -v bytes="$(stat -c%s "$patch")" 'BEGIN {print bytes/1000000}')" >>notes.md
             # Stage all three files and check their hashes before changing public download names.
             declare -A previous staged
             for file in "${assets[@]}"; do
@@ -98,7 +98,7 @@ jobs:
             done
             gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$target" -F force=false --silent
             trap - ERR
-            gh release edit "$tag" --title "Lunera $version Preview (20128)" --notes-file notes.md --prerelease --latest=false
+            gh release edit "$tag" --title "Lunera $version Preview (20130)" --notes-file notes.md --prerelease --latest=false
             for file in "${assets[@]}"; do
               gh api --method DELETE "$api/assets/${previous[$file]}" --silent
             done
