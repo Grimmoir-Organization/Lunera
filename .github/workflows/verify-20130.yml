@@ -1,0 +1,162 @@
+name: Verify 20129 to 20130 in place
+on:
+  push:
+    branches: [verify/playlist-20130]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check signed upgrades
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v2.2.0.6 -p 'Lunera-2.2.0.6.apk'
+          mv Lunera-2.2.0.6.apk previous.apk
+          echo "b386bb51aacd8bcc17b9ed507d5a01b7ae5defd96d5361a5deed424b8d564f8d  previous.apk" | sha256sum -c -
+          jq -er '.parts[]' reissue.json >parts
+          while read -r part; do
+            [[ "$part" =~ ^[0-9a-f]{40}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$part" --jq .content </dev/null | base64 -d >> patch.apk
+          done <parts
+          echo "$(jq -er .sha256 reissue.json)  patch.apk" | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for file in previous.apk patch.apk; do
+            "$signer" verify --print-certs "$file" | grep -F '54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640'
+          done
+          sudo chmod 666 /dev/kvm
+          cat >tools/device/patch_check.py <<'PYCODE'
+          from preview import *
+          Path('evidence').mkdir(exist_ok=True)
+          try:
+              assert shell("getprop", "ro.kernel.qemu").strip() == "1"
+              populate()
+              # Leave the previous build in the background, outside Android's stopped state.
+              launch()
+              shell("input", "keyevent", "3")
+              time.sleep(2)
+              assert b"Success" in adb("install", "-r", "patch.apk")
+              info = shell("dumpsys", "package", PACKAGE)
+              assert "versionCode=20130" in info and "versionName=2.2.0.6" in info
+              launch()
+              snap("welcome25")
+              if hits("^OK$"): tap("^OK$")
+              snap("upgraded")
+              assert hits("9 songs")
+              def hold(i=0):
+                  _,x,y=hits("^Echo$")[i]
+                  touch("swipe",x,y,x,y,800)
+              hold()
+              snap("single")
+              assert hits("^More actions$") and not hits("^Actions$")
+              assert hits("^1 selected$")
+              tap("^Echo$",2)
+              snap("pair")
+              assert hits("^2 selected$")
+              tap("^Echo$",2)
+              snap("toggle")
+              assert hits("^1 selected$")
+              hold(1)
+              snap("reanchored")
+              assert hits("^2 selected$")
+              back()
+              snap("restart")
+              hold()
+              snap("fresh")
+              hold(2)
+              snap("range")
+              assert hits("^3 selected$")
+              tap("^Select all$")
+              snap("all")
+              assert hits("^9 selected$")
+              back()
+              snap("clear")
+              assert not hits("^More actions$")
+              tap("Search songs")
+              touch("text","Echo")
+              snap("filtered")
+              hold(-1)
+              snap("result")
+              tap("^Select all$")
+              snap("matches")
+              assert hits("^3 selected$")
+              tap("^More actions$")
+              snap("sheet")
+              for option in ["Play","Shuffle","Play next","Add to queue","Add to playlists","Add to Favourites","Share"]:
+                  assert hits("^"+option+"$"), option
+              tap("^Add to playlists$")
+              snap("choose")
+              tap("Create playlist|Create new playlist")
+              snap("name")
+              tap("^Create$")
+              snap("created")
+              tap("^OK$")
+              snap("saved")
+              if hits("Close search"): tap("Close search")
+              snap("home")
+              tap("^Playlists$")
+              snap("playlists")
+              tap("^Playlist 1$")
+              snap("detail")
+              assert hits("3 songs")
+              hold()
+              snap("selectplaylist")
+              tap("^Echo$",1)
+              snap("two")
+              assert hits("^2 selected$")
+              tap("^More actions$")
+              snap("options")
+              tap("^Remove from playlist$")
+              snap("confirm")
+              tap("^Cancel$")
+              snap("cancel")
+              assert hits("^2 selected$")
+              tap("^More actions$")
+              snap("again")
+              tap("^Remove from playlist$")
+              snap("confirmagain")
+              tap("^Remove$")
+              snap("remaining")
+              assert len(hits("^Echo$"))==1 and not hits("^More actions$")
+              back()
+              snap("lists")
+              tap("^All songs$",-1)
+              snap("library")
+              assert hits("9 songs")
+              hold()
+              snap("first")
+              hold(2)
+              snap("three")
+              tap("^More actions$")
+              snap("likes")
+              tap("^Add to Favourites$")
+              snap("liked")
+              tap("^Playlists$")
+              snap("favourites")
+              assert hits("3 songs")
+          finally:
+              Path("evidence/errors.txt").write_text(shell("logcat", "-d", "-b", "crash"))
+          assert PACKAGE not in Path("evidence/errors.txt").read_text()
+          PYCODE
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: python3 -u tools/device/patch_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walkthrough
+          path: evidence
+          retention-days: 2
