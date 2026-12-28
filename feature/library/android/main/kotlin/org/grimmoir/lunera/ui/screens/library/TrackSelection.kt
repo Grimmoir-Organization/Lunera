@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,11 @@ internal fun SelectionBar(
         Text("$count selected", style = AppTheme.typography.titleSmall, color = colors.onSurface,
             modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         TextButton(onClick = onAll) { Text(if (count == total) "Clear" else "Select all", color = colors.onSurface) }
-        Button(onClick = onActions, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Actions") }
+        IconButton(onClick = onActions) {
+            Box(Modifier.rotate(90f)) {
+                SymbolIcon(sf("ellipsis"), "More actions", size = 20.dp, tint = colors.onSurface)
+            }
+        }
     }
 }
 
