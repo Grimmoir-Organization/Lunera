@@ -1,10 +1,11 @@
 {
-  "description": "Lunera 2.2.0.6 · Build 20129",
+  "description": "Lunera 2.2.0.6 · Build 20130",
   "image": "",
   "changelog": [
     {
       "title": "Select multiple songs",
       "items": [
+        "Tap the three dots beside Select all to open the actions for your selection.",
         "Long-press a song to start selecting. Tap other songs or long-press a second song to select a range.",
         "Select all follows the current list or search results. Press Back to cancel."
       ]
