@@ -1,7 +1,14 @@
 {
-  "description": "Lunera 2.2.0.6 · Build 20130",
+  "description": "Lunera 2.2.0.6 · Build 20131",
   "image": "",
   "changelog": [
+    {
+      "title": "Storage cleanup",
+      "items": [
+        "Lunera removes old installers after updates and on startup. Newer installers and active downloads are kept.",
+        "Artwork disk cache is limited to 64 MB. See Settings → Updates → Storage for usage and the last cleanup."
+      ]
+    },
     {
       "title": "Select multiple songs",
       "items": [

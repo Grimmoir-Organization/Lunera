@@ -39,8 +39,6 @@ import com.tencent.mmkv.MMKV
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -101,6 +99,7 @@ class App : Application(), SingletonImageLoader.Factory {
         applicationScope.launch(Dispatchers.IO) { dataStore.warmPreferenceMirror() }
         kotlinx.coroutines.runBlocking {
             dataStore.edit {
+                cachedCoilCacheSize = (it[MaxImageCacheSizeKey] ?: 64).coerceIn(0, 64)
                 it[LocalOnlyModeKey] = true
                 it[SimilarContent] = false
                 it[AppleArtworkKey] = false
@@ -123,22 +122,16 @@ class App : Application(), SingletonImageLoader.Factory {
             Timber.plant(DebugLogs.tree(this))
         }
 
-        // Load the coil cache size on a background thread so the first image
-        // render never blocks on a DataStore read.
         applicationScope.launch(Dispatchers.IO) {
-            cachedCoilCacheSize = dataStore.data.map { it[MaxImageCacheSizeKey] ?: 512 }.first()
-        }
-
-        applicationScope.launch {
-
+            org.grimmoir.lunera.core.updater.UpdateStorage.clean(this@App)
         }
     }
 
-    @Volatile private var cachedCoilCacheSize: Int? = null
+    @Volatile private var cachedCoilCacheSize = 64
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         // Use the startup-seeded value to avoid a synchronous DataStore read on Main.
-        val cacheSize = cachedCoilCacheSize ?: 512
+        val cacheSize = cachedCoilCacheSize
         return ImageLoader.Builder(this).apply {
             crossfade(false)
             // Use HARDWARE bitmap configuration for direct zero-copy GPU texture uploads

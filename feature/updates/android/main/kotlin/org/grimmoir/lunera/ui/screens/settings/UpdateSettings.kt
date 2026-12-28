@@ -27,6 +27,9 @@ fun UpdateSettings(navController: NavController, scrollBehavior: TopAppBarScroll
             java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
         ).format(java.util.Date(lastCheck))
     val installedPreview by remember(context) { InstalledChannel.observe(context) }.collectAsState()
+    val storage by produceState<List<Pair<String, String>>>(emptyList(), context) {
+        value = UpdateStorage.summary(context.applicationContext)
+    }
     SettingsPage(navController, title = "Updates", horizontalPadding = 16.dp) {
         if (notice != null) {
             IosSettingsGroup(items = listOf(
@@ -45,6 +48,21 @@ fun UpdateSettings(navController: NavController, scrollBehavior: TopAppBarScroll
             IosSettingsItem(icon = painterResource(R.drawable.notification), title = { Text("Update notifications") }, trailingContent = { Switch(notifications, { notifications = it; saveUpdateNotificationsSetting(context, it) }) }, onClick = { notifications = !notifications; saveUpdateNotificationsSetting(context, notifications) }),
             IosSettingsItem(icon = painterResource(R.drawable.history), title = { Text("What's new") }, onClick = { navController.navigate("settings/changelog") })
         ))
+        Spacer(Modifier.height(16.dp))
+        Text("Storage", style = AppTheme.typography.titleSmall, color = AppTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(8.dp))
+        if (storage.isEmpty()) {
+            Text("Checking storage…", color = AppTheme.colorScheme.onSurface)
+        } else {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                storage.forEach { (label, amount) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Text(label, modifier = Modifier.weight(1f), color = AppTheme.colorScheme.onSurface)
+                        Text(amount, color = AppTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(16.dp))
         Text("Music playback stays offline. Only update checks and downloads use the internet.", style = AppTheme.typography.bodySmall)
     }
