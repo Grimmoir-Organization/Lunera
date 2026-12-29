@@ -1,0 +1,113 @@
+name: Verify 20130 to 20131 in place
+on:
+  push:
+    branches: [verify/playlist-20131]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check signed upgrades
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v2.2.0.6 -p 'Lunera-2.2.0.6.apk'
+          mv Lunera-2.2.0.6.apk previous.apk
+          echo "dd3e5c6266614ca2929818286354ccba9d574765eaa383c879d2c5178c02fd5b  previous.apk" | sha256sum -c -
+          jq -er '.parts[]' reissue.json >parts
+          while read -r part; do
+            [[ "$part" =~ ^[0-9a-f]{40}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$part" --jq .content </dev/null | base64 -d >> patch.apk
+          done <parts
+          echo "$(jq -er .sha256 reissue.json)  patch.apk" | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for file in previous.apk patch.apk; do
+            "$signer" verify --print-certs "$file" | grep -F '54607f65d15fe3b7fe03119180f5ada6a60a4aa5a2dc213fbec3543c24b5e640'
+          done
+          platform=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          for spec in "future org.grimmoir.lunera 20132" "foreign org.example.other 1"; do
+            read -r name pkg code <<< "$spec"
+            echo "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$pkg\" android:versionCode=\"$code\" android:versionName=\"2.2.0.6\"><application/></manifest>" > AndroidManifest.xml
+            "$(dirname "$signer")/aapt2" link -I "$platform" --manifest AndroidManifest.xml -o "$name.apk"
+          done
+          sudo chmod 666 /dev/kvm
+          cat >tools/device/patch_check.py <<'PYCODE'
+          from preview import *
+          Path('evidence').mkdir(exist_ok=True)
+          try:
+              assert shell("getprop", "ro.kernel.qemu").strip() == "1"
+              populate()
+              import uuid
+              root = "/sdcard/Android/data/"+PACKAGE+"/files/Download/lunera_updates"
+              shell("mkdir","-p",root)
+              def seed(source, ext=".apk"):
+                  path = str(uuid.uuid4()) + ext
+                  adb("push",source,root+"/"+path)
+                  return path
+              old = seed("previous.apk")
+              current = seed("patch.apk")
+              future = seed("future.apk")
+              foreign = seed("foreign.apk")
+              fresh = seed("future.apk",".part.apk")
+              stale = seed("future.apk",".part.apk")
+              shell("touch","-t","202001010000",root+"/"+stale)
+              shell("touch",root+"/keep.apk",root+"/keep.txt",root+"/"+fresh)
+              before = set(shell("ls",root).split())
+              assert {old,current,future,foreign,fresh,stale,"keep.apk","keep.txt"} <= before
+              # Leave the previous build in the background, outside Android's stopped state.
+              launch()
+              shell("input", "keyevent", "3")
+              time.sleep(2)
+              assert b"Success" in adb("install", "-r", "patch.apk")
+              info = shell("dumpsys", "package", PACKAGE)
+              assert "versionCode=20131" in info and "versionName=2.2.0.6" in info
+              launch()
+              snap("welcome25")
+              if hits("^OK$"): tap("^OK$")
+              snap("upgraded")
+              assert hits("9 songs")
+              after = set(shell("ls",root).split())
+              print("Removed old, installed, stale:", old not in after, current not in after, stale not in after, "preserved",len(after))
+              assert before - after == {old,current,stale}
+              tap("^Settings$")
+              for i in range(5):
+                  snap("settings"+str(i))
+                  if hits("^Updates?$"): break
+                  swipe()
+              tap("^Updates?$")
+              for i in range(4):
+                  snap("breakdown"+str(i))
+                  if hits("Last cleanup freed"): break
+                  swipe()
+              assert hits("Last cleanup freed")
+              shell("am","force-stop",PACKAGE)
+              launch()
+              snap("restart")
+              assert hits("9 songs")
+              assert set(shell("ls",root).split()) == after
+          finally:
+              Path("evidence/errors.txt").write_text(shell("logcat", "-d", "-b", "crash"))
+          assert PACKAGE not in Path("evidence/errors.txt").read_text()
+          PYCODE
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: python3 -u tools/device/patch_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walkthrough
+          path: evidence
+          retention-days: 2
