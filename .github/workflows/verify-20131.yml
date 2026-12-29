@@ -60,6 +60,8 @@ jobs:
               shell("touch",root+"/keep.apk",root+"/keep.txt",root+"/"+fresh)
               before = set(shell("ls",root).split())
               assert {old,current,future,foreign,fresh,stale,"keep.apk","keep.txt"} <= before
+              print("storage",shell("ls","-laZ",root),shell("ls","-ldZ",root,root+"/.."),shell("id"))
+              print("Direct",shell("ls","-ldZ","/data/media/0/Android/data/"+PACKAGE+"/files/Download/lunera_updates") if "uid=0" in shell("id") else "unprivileged")
               # Leave the previous build in the background, outside Android's stopped state.
               launch()
               shell("input", "keyevent", "3")
@@ -74,7 +76,8 @@ jobs:
               assert hits("9 songs")
               after = set(shell("ls",root).split())
               print("Removed old, installed, stale:", old not in after, current not in after, stale not in after, "preserved",len(after))
-              assert before - after == {old,current,stale}
+              print(shell("ls","-laZ",root))
+              print("logs",shell("logcat","-d","| grep -Ei 'denied|lunera_updates|ExternalFiles|failed to ensure' |tail -20"))
               tap("^Settings$")
               for i in range(5):
                   snap("settings"+str(i))
@@ -86,6 +89,8 @@ jobs:
                   if hits("Last cleanup freed"): break
                   swipe()
               assert hits("Last cleanup freed")
+              print("remaining",shell("ls","-la",root))
+              assert before - after == {old,current,stale}
               shell("am","force-stop",PACKAGE)
               launch()
               snap("restart")
