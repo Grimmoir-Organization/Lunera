@@ -51,7 +51,8 @@ jobs:
               shell("mkdir","-p",root)
               def seed(source, ext=".apk"):
                   path = str(uuid.uuid4()) + ext
-                  adb("push",source,root+"/"+path)
+                  adb("push",source,"/data/local/tmp/"+source)
+                  shell("cp","/data/local/tmp/"+source,root+"/"+path)
                   return path
               old = seed("previous.apk")
               current = seed("patch.apk")
