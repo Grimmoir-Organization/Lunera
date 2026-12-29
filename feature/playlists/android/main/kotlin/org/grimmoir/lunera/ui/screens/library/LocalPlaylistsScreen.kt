@@ -160,6 +160,7 @@ fun LocalCollectionScreen(navController: NavController, id: String, filterKind: 
             }
             if (songs.isEmpty()) Text(if (favourites) "Tap the heart on a song to find it here" else "Add songs to this playlist", modifier = Modifier.padding(vertical = 32.dp))
         },
+        editablePlaylistId = if (editable) id else null,
         onMoveTrack = if (!editable) null else { order ->
             db.transaction {
                 val rows = playlistSongMaps(id, 0)
@@ -230,7 +231,12 @@ private fun LocalSongPicker(existing: Set<String>, onDismiss: () -> Unit, onSele
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LocalAddToPlaylistDialog(songIds: List<String>, onDismiss: () -> Unit) {
+fun LocalAddToPlaylistDialog(songIds: List<String>, onDismiss: () -> Unit) =
+    LocalAddToPlaylistDialog(songIds, onDismiss, onDismiss)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LocalAddToPlaylistDialog(songIds: List<String>, onSaved: () -> Unit, onDismiss: () -> Unit) {
     val db = LocalDatabase.current.get()
     val context = LocalContext.current
     val lists by remember(db) { db.playlists(PlaylistSortType.CREATE_DATE, false) }.collectAsStateWithLifecycle(emptyList())
@@ -239,7 +245,10 @@ fun LocalAddToPlaylistDialog(songIds: List<String>, onDismiss: () -> Unit) {
     val track by remember(ids) { db.song(ids.firstOrNull()) }.collectAsStateWithLifecycle(null)
     val counts by produceState<Map<String, Int>?>(null, ids, lists) {
         value = withContext(Dispatchers.IO) {
-            ids.flatMap { db.playlistSongMaps(it).map { row -> row.playlistId }.distinct() }.groupingBy { it }.eachCount()
+            if (ids.size == 1) db.playlistSongMaps(ids.first()).associate { it.playlistId to 1 }
+            else lists.associate { list ->
+                list.id to ids.chunked(400).sumOf { batch -> db.playlistDuplicates(list.id, batch).distinct().size }
+            }
         }
     }
     var selected by remember(ids) { mutableStateOf(emptySet<String>()) }
@@ -298,7 +307,10 @@ fun LocalAddToPlaylistDialog(songIds: List<String>, onDismiss: () -> Unit) {
                             runCatching {
                                 withContext(Dispatchers.IO) {
                                     db.withTransaction {
-                                        val valid = ids.filter { song(it).first()?.song?.isLocal == true }
+                                        val local = ids.chunked(400).flatMap { batch ->
+                                            getSongsByIds(batch).filter { it.song.isLocal }.map { it.id }
+                                        }.toHashSet()
+                                        val valid = ids.filter { it in local }
                                         check(valid.size == ids.size)
                                         for (target in selected) {
                                             check(playlist(target).first() != null)
@@ -314,7 +326,7 @@ fun LocalAddToPlaylistDialog(songIds: List<String>, onDismiss: () -> Unit) {
                                 val message = if (selected.size == 1) "Added to " + lists.firstOrNull { it.id in selected }?.playlist?.name.orEmpty()
                                     else "Added to ${selected.size} playlists"
                                 android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
-                                onDismiss()
+                                onSaved()
                             }.onFailure { error = "Could not add songs. Try again." }
                             busy = false
                         }

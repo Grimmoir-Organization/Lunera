@@ -98,7 +98,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.draw.clip
 import org.grimmoir.lunera.ui.component.shapes.ContinuousRoundedRectangle
 import androidx.compose.ui.text.style.TextAlign
-import org.grimmoir.lunera.ui.menu.SelectionMediaMetadataMenu
+import org.grimmoir.lunera.ui.screens.library.TrackActions
+import org.grimmoir.lunera.ui.screens.library.SelectionBar
+import org.grimmoir.lunera.ui.screens.library.selectionRange
 import org.grimmoir.lunera.ui.menu.SongMenu
 import org.grimmoir.lunera.ui.menu.YouTubeSongMenu
 import org.grimmoir.lunera.ui.utils.backToMain
@@ -131,7 +133,11 @@ fun HistoryScreen(
             restore = { it.toMutableStateList() }
         )
     ) { mutableStateListOf() }
+    var anchor by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showBatch by remember { mutableStateOf(false) }
     val onExitSelectionMode = {
+        showBatch = false
+        anchor = null
         inSelectMode = false
         selection.clear()
     }
@@ -146,13 +152,13 @@ fun HistoryScreen(
             focusRequester.requestFocus()
         }
     }
-    if (isSearching) {
+    if (inSelectMode) {
+        BackHandler(onBack = onExitSelectionMode)
+    } else if (isSearching) {
         BackHandler {
             isSearching = false
             query = TextFieldValue()
         }
-    } else if (inSelectMode) {
-        BackHandler(onBack = onExitSelectionMode)
     }
 
     val historySource by viewModel.historySource.collectAsStateWithLifecycle()
@@ -181,12 +187,19 @@ fun HistoryScreen(
         }
     }
 
-    LaunchedEffect(allEvents) {
-        selection.fastForEachReversed { eventId ->
-            if (allEvents.find { it.event.id == eventId } == null) {
-                selection.remove(eventId)
-            }
+    val eventIds = remember(allEvents) { allEvents.map { it.event.id } }
+    LaunchedEffect(eventIds) {
+        if (inSelectMode) {
+            selection.retainAll(eventIds.toSet())
+            if (selection.isEmpty()) onExitSelectionMode()
         }
+    }
+    if (showBatch && selection.isNotEmpty()) {
+        val tracks = remember {
+            val chosen = selection.toSet()
+            allEvents.filter { it.event.id in chosen }.map { it.song }.distinctBy { it.id }
+        }
+        TrackActions(tracks, onDismiss = { showBatch = false }, onDone = onExitSelectionMode)
     }
 
     val lazyListState = rememberLazyListState()
@@ -250,56 +263,13 @@ fun HistoryScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (inSelectMode) {
-                    GlassCircleButton(forceFlat = true, applyAdditiveChrome = false, onClick = onExitSelectionMode) {
-                        SymbolIcon(symbol = sf("SFXmark"), contentDescription = null)
-                    }
-
-                    Text(
-                        text = pluralStringResource(R.plurals.n_selected, selection.size, selection.size),
-                        style = AppTheme.typography.titleMedium,
-                        color = onTint,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(chromeShape)
-                            .background(onTint.copy(alpha = 0.08f), chromeShape)
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Checkbox(
-                            checked = selection.size == allEvents.size && selection.isNotEmpty(),
-                            onCheckedChange = {
-                                if (selection.size == allEvents.size) {
-                                    selection.clear()
-                                } else {
-                                    selection.clear()
-                                    selection.addAll(allEvents.map { it.event.id })
-                                }
-                            }
-                        )
-                        CupertinoIconButton(
-                            enabled = selection.isNotEmpty(),
-                            onClick = {
-                                menuState.show {
-                                    SelectionMediaMetadataMenu(
-                                        songSelection = selection.mapNotNull { eventId ->
-                                            allEvents.find { it.event.id == eventId }?.song?.toMediaItem()?.metadata
-                                        },
-                                        onDismiss = menuState::dismiss,
-                                        clearAction = onExitSelectionMode,
-                                        currentItems = emptyList()
-                                    )
-                                }
-                            }
-                        ) {
-                            SymbolIcon(symbol = sf("ellipsis"), contentDescription = null)
+                    SelectionBar(selection.size, eventIds.size, onExitSelectionMode, {
+                        if (selection.size == eventIds.size) onExitSelectionMode()
+                        else {
+                            selection.clear()
+                            selection.addAll(eventIds)
                         }
-                    }
+                    }) { showBatch = true }
                 } else if (isSearching) {
                     GlassCircleButton(forceFlat = true, applyAdditiveChrome = false,
                         onClick = {
@@ -507,9 +477,12 @@ fun HistoryScreen(
                             val onCheckedChange: (Boolean) -> Unit = remember(event.event.id) {
                                 { checked ->
                                     if (checked) {
-                                        selection.add(event.event.id)
+                                        anchor = event.event.id
+                                        if (event.event.id !in selection) selection.add(event.event.id)
                                     } else {
                                         selection.remove(event.event.id)
+                                        if (anchor == event.event.id) anchor = selection.lastOrNull()
+                                        if (selection.isEmpty()) onExitSelectionMode()
                                     }
                                 }
                             }
@@ -572,6 +545,10 @@ fun HistoryScreen(
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 inSelectMode = true
                                                 onCheckedChange(true)
+                                            } else {
+                                                val range = selectionRange(eventIds, anchor, event.event.id)
+                                                selection.addAll(range - selection.toSet())
+                                                anchor = event.event.id
                                             }
                                         }
                                     )
